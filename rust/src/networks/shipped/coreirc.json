@@ -1,0 +1,8 @@
+{
+  "id": "coreirc",
+  "name": "CoreIRC",
+  "server": {"host": "irc.coreirc.net", "port": 6667},
+  "channels": ["#elitewarez", "#IdleKings", "#SirBastian"],
+  "season": "s{season:2}e",
+  "xdccSearchCom": {}
+}

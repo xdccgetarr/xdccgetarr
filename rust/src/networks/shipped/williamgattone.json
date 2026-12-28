@@ -1,0 +1,16 @@
+{
+  "id": "williamgattone",
+  "name": "WilliamGattone",
+  "server": {"host": "irc.williamgattone.it", "port": 6667},
+  "channels": ["#AsGaRd", "#drakon", "#FENICE", "#GALAXY", "#HIGH-VOLTAGE", "#NeW-MuSiC", "#William&Gattone", "#WONDERLAND"],
+  "xdccEu": {},
+  "showcases": [
+    {"channel": "#WILLIAM&GATTONE", "nick": "^WG\\|List$"},
+    {"channel": "#drakon", "nick": "^DRAKON\\|LISTA$"},
+    {"channel": "#FENICE", "nick": "^Araba-Vetrine$"},
+    {"channel": "#WONDERLAND", "nick": "^WoNd-VeTrInE$"},
+    {"channel": "#HiGH-VoLtAgE", "nick": "^HiGh-Vetrine$"},
+    {"channel": "#AsGaRd", "nick": "^AsG-Vetrine$"},
+    {"channel": "#GALAXY", "nick": "^GaLaXy-List$"}
+  ]
+}

@@ -1,0 +1,73 @@
+name: Search engines
+
+# Once a week, two searches on the real site of each search engine: one must give rows with
+# all their fields, the other no results. When it fails, it opens an issue, or adds a comment to the open one. Not for
+# pull requests. GitHub runs it only when this file is on the default branch.
+
+on:
+  schedule:
+    - cron: "23 4 * * 2"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+
+permissions: {}
+
+jobs:
+  search:
+    name: Two searches for each engine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - name: Check out
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust
+        env:
+          # as in rust.yml
+          RUST: 1.100.1
+        run: |
+          rustup toolchain install "$RUST" --profile minimal
+          rustup default "$RUST"
+
+      - name: Build
+        run: cargo test --locked --lib --no-run
+
+      - name: Search
+        # once more after a while: a site may be down for a moment
+        run: |
+          search() { cargo test --locked --lib on_the_real_site -- --ignored --nocapture; }
+          search || { sleep 600; search; }
+
+  report:
+    name: Issue
+    # it reads nothing of what the sites sent: the text is all here
+    needs: search
+    if: failure()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open an issue, or add a comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: "Search engines: the weekly check failed"
+          BODY: "The weekly search on the real sites failed. An engine changed its page or is down, twice within some minutes, or the check itself did not run: [the log](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) says which."
+        run: |
+          issues="repos/$GITHUB_REPOSITORY/issues"
+          # only its own: anyone can open one with this title
+          open=$(gh api "$issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" --jq 'map(select(.title == env.TITLE))[0].number // empty')
+          if [ -n "$open" ]; then
+            gh api "$issues/$open/comments" -f body="$BODY" --silent
+          else
+            gh api "$issues" -f title="$TITLE" -f body="$BODY" --silent
+          fi

@@ -1,0 +1,7 @@
+{
+  "id": "openjoke",
+  "name": "OpenJoke",
+  "server": {"host": "irc.openjoke.org", "port": 6667},
+  "channels": ["#Serial-Tv", "#TILT", "#William&Carola"],
+  "xdccEu": {}
+}

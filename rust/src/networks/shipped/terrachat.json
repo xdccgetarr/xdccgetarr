@@ -1,0 +1,8 @@
+{
+  "id": "terrachat",
+  "name": "TerraChat",
+  "server": {"host": "us.terrachat.cl", "port": 6667},
+  "channels": ["#Traffic"],
+  "season": "s{season:2}e",
+  "xdccSearchCom": {}
+}

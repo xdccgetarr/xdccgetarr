@@ -1,0 +1,647 @@
+import classNames from 'classnames';
+import React, { useCallback, useState } from 'react';
+import { ApiError } from 'Api/client';
+import { useConfig, useSaveConfig } from 'Api/hooks';
+import { ConfigUpdate, XgConfig } from 'Api/types';
+import Alert from 'Components/Alert';
+import FieldSet from 'Components/FieldSet';
+import CheckInput from 'Components/Form/CheckInput';
+import FormInputButton from 'Components/Form/FormInputButton';
+import FormLabel from 'Components/Form/FormLabel';
+import PasswordInput from 'Components/Form/PasswordInput';
+import SelectInput, { SelectInputOption } from 'Components/Form/SelectInput';
+import TextInput from 'Components/Form/TextInput';
+import Icon from 'Components/Icon';
+import Button from 'Components/Link/Button';
+import LoadingIndicator from 'Components/Loading/LoadingIndicator';
+import ConfirmModal from 'Components/Modal/ConfirmModal';
+import PageContentBody from 'Components/Page/PageContentBody';
+import PageHeading from 'Components/Page/PageHeading';
+import { icons, kinds } from 'Helpers/Props';
+import translate from 'Utilities/String/translate';
+import { AUTHENTICATION_REQUIRED, CERTIFICATE_VALIDATION, authenticationMethods } from './securityOptions';
+import ChangePasswordModal, { CredentialChange } from './ChangePasswordModal';
+import FileHandlers from './FileHandlers';
+import { allowedHostsError, networksError, normalizeAllowedHost, parseNetworks } from './networks';
+import Setting, { environmentOf } from './Setting';
+import SettingsPage from './SettingsPage';
+import formInputStyles from 'Components/Form/FormInput.module.css';
+import styles from './Settings.module.css';
+
+// The fields of the form. Left out on purpose: useWebserver (off, XG would start without
+// this interface and without the API of Prowlarr, Sonarr and Radarr). The folders are on Settings › Downloads.
+const TEXT_FIELDS = ['ircNick', 'ircRegisterEmail', 'bindAddress', 'urlBase', 'instanceName', 'applicationUrl', 'backupFolder'] as const;
+const NUMBER_FIELDS = {
+  maxDownloadSpeedInKB: [0, 2147483647],
+  maxDownloads: [0, 2147483647],
+  webserverPort: [1, 65535],
+  // days, Sonarr's ranges
+  backupInterval: [1, 7],
+  backupRetention: [1, 90],
+  historyMaxAge: [0, 3650],
+  logSizeLimit: [1, 10],
+} as const;
+const CHECK_FIELDS = ['autoRegisterNickserv'] as const;
+const SELECT_FIELDS = ['authenticationMethod', 'authenticationRequired', 'certificateValidation', 'logLevel'] as const;
+// a list of networks, typed as one line
+const LIST_FIELDS = ['trustedNetworks'] as const;
+// names XG is opened under, typed as one line too
+const ALLOWED_HOSTS_FIELD = 'allowedHosts';
+
+type TextField = (typeof TEXT_FIELDS)[number];
+type NumberField = keyof typeof NUMBER_FIELDS;
+type CheckField = (typeof CHECK_FIELDS)[number];
+type SelectField = (typeof SELECT_FIELDS)[number];
+type ListField = (typeof LIST_FIELDS)[number];
+
+type Draft = Record<TextField | NumberField | SelectField | ListField | typeof ALLOWED_HOSTS_FIELD, string> &
+  Record<CheckField, boolean> & { ircPassword: string };
+
+// as Sonarr's LoggingSettings
+const LOG_LEVELS: SelectInputOption[] = [
+  { key: 'info', value: 'Info' },
+  { key: 'debug', value: 'Debug' },
+  { key: 'trace', value: 'Trace' },
+];
+
+function draftOf(config: XgConfig): Draft {
+  const draft = { ircPassword: '' } as Draft;
+
+  TEXT_FIELDS.forEach((name) => (draft[name] = config[name] ?? ''));
+  (Object.keys(NUMBER_FIELDS) as NumberField[]).forEach((name) => (draft[name] = String(config[name])));
+  CHECK_FIELDS.forEach((name) => (draft[name] = config[name]));
+  SELECT_FIELDS.forEach((name) => (draft[name] = config[name] ?? ''));
+  LIST_FIELDS.forEach((name) => (draft[name] = (config[name] ?? []).join(', ')));
+  draft[ALLOWED_HOSTS_FIELD] = (config[ALLOWED_HOSTS_FIELD] ?? []).join(', ');
+
+  return draft;
+}
+
+// What changed, as PUT /config takes it, and what is wrong with the draft
+function changesOf(config: XgConfig, draft: Draft) {
+  const update: ConfigUpdate = {};
+  const errors: Partial<Record<keyof Draft, string>> = {};
+
+  TEXT_FIELDS.forEach((name) => {
+    if (draft[name] !== (config[name] ?? '')) {
+      update[name] = draft[name];
+    }
+  });
+
+  // only what changed is checked
+  (Object.keys(NUMBER_FIELDS) as NumberField[]).forEach((name) => {
+    const [min, max] = NUMBER_FIELDS[name];
+    const value = Number(draft[name]);
+
+    if (draft[name] === String(config[name])) {
+      return;
+    }
+
+    if (!/^\d+$/.test(draft[name].trim()) || value < min || value > max) {
+      errors[name] = `A whole number from ${min} to ${max}`;
+    } else if (value !== config[name]) {
+      update[name] = value;
+    }
+  });
+
+  CHECK_FIELDS.forEach((name) => {
+    if (draft[name] !== config[name]) {
+      update[name] = draft[name];
+    }
+  });
+
+  // what the environment sets is not XG's to save
+  const fromEnvironment = (name: string) => environmentOf(config, name) !== undefined;
+
+  if (!fromEnvironment('authenticationMethod') && draft.authenticationMethod !== (config.authenticationMethod ?? '')) {
+    update.authenticationMethod = draft.authenticationMethod as XgConfig['authenticationMethod'];
+  }
+
+  if (!fromEnvironment('authenticationRequired') && draft.authenticationRequired !== (config.authenticationRequired ?? '')) {
+    update.authenticationRequired = draft.authenticationRequired as XgConfig['authenticationRequired'];
+  }
+
+  if (draft.certificateValidation !== (config.certificateValidation ?? '')) {
+    update.certificateValidation = draft.certificateValidation as XgConfig['certificateValidation'];
+  }
+
+  if (!fromEnvironment('logLevel') && draft.logLevel !== (config.logLevel ?? '')) {
+    update.logLevel = draft.logLevel as XgConfig['logLevel'];
+  }
+
+  LIST_FIELDS.forEach((name) => {
+    const networks = parseNetworks(draft[name]);
+
+    if (fromEnvironment(name) || networks.join(',') === (config[name] ?? []).join(',')) {
+      return;
+    }
+
+    const error = networksError(networks);
+
+    if (error) {
+      errors[name] = error;
+    } else {
+      update[name] = networks;
+    }
+  });
+
+  const hosts = parseNetworks(draft[ALLOWED_HOSTS_FIELD]).map(normalizeAllowedHost);
+
+  if (!fromEnvironment(ALLOWED_HOSTS_FIELD) && hosts.join(',') !== (config[ALLOWED_HOSTS_FIELD] ?? []).join(',')) {
+    const error = allowedHostsError(hosts);
+
+    if (error) {
+      errors[ALLOWED_HOSTS_FIELD] = error;
+    } else {
+      update[ALLOWED_HOSTS_FIELD] = hosts;
+    }
+  }
+
+  // the nick goes into IRC commands, as XG checks it too
+  if (update.ircNick !== undefined && (!draft.ircNick.trim() || /\s/.test(draft.ircNick))) {
+    errors.ircNick = 'Required, without spaces';
+  }
+
+  if (draft.ircPassword) {
+    update.ircPassword = draft.ircPassword;
+  }
+
+  return { update, errors };
+}
+
+function GeneralSettingsPage() {
+  const { data: config, isFetching, isFetched, error } = useConfig();
+  const save = useSaveConfig();
+  // what was typed, over the settings as XG has them (Sonarr's pending changes)
+  const [edits, setEdits] = useState<Partial<Draft>>({});
+  const [credentialChange, setCredentialChange] = useState<CredentialChange | null>(null);
+
+  // the consequences XG wants confirmed before it saves a security change
+  const [confirmChanges, setConfirmChanges] = useState<string[] | null>(null);
+  // and the web password, when XG asks for it too
+  const [needsPassword, setNeedsPassword] = useState(false);
+  const [password, setPassword] = useState('');
+
+  const draft = config ? { ...draftOf(config), ...edits } : null;
+  const { update, errors } = config && draft ? changesOf(config, draft) : { update: {}, errors: {} };
+  const hasErrors = Object.keys(errors).length > 0;
+  const hasPendingChanges = Object.keys(update).length > 0 || hasErrors;
+  const { mutate, reset, isError, isPending } = save;
+
+  const change = useCallback(
+    ({ name, value }: { name: string; value: string | boolean }) => {
+      // only an old error: a reset would detach the save still running from this page
+      if (isError) {
+        reset();
+      }
+      setEdits((current) => ({ ...current, [name]: value }));
+    },
+    [isError, reset]
+  );
+
+  const closeConfirm = useCallback(() => {
+    setConfirmChanges(null);
+    setNeedsPassword(false);
+    setPassword('');
+  }, []);
+
+  const saveUpdate = useCallback(
+    (changes: ConfigUpdate) =>
+      mutate(changes, {
+        onSuccess: () => {
+          setEdits({});
+          closeConfirm();
+        },
+        onError: (saveError) => {
+          // what could lock this browser out, or lets more in: one modal that lists it
+          const body = saveError instanceof ApiError ? saveError.body : undefined;
+
+          if (body?.confirmationRequired && Array.isArray(body.changes)) {
+            setConfirmChanges(body.changes.map(String));
+          }
+          if (body?.passwordRequired) {
+            setConfirmChanges((shown) => shown ?? []);
+            setNeedsPassword(true);
+          }
+        },
+      }),
+    [mutate, closeConfirm]
+  );
+
+  const handleSavePress = useCallback(() => {
+    // Ctrl/Cmd+S too: one save at a time
+    if (!isPending && !hasErrors && Object.keys(update).length > 0) {
+      saveUpdate(update);
+    }
+  }, [isPending, hasErrors, update, saveUpdate]);
+
+  const handleConfirmSave = useCallback(() => {
+    if (!isPending) {
+      saveUpdate({ ...update, confirm: true, ...(needsPassword ? { password } : {}) });
+    }
+  }, [isPending, update, needsPassword, password, saveUpdate]);
+
+  const handleConfirmCancel = useCallback(() => {
+    closeConfirm();
+    reset();
+  }, [closeConfirm, reset]);
+
+  const errorBody = save.error instanceof ApiError ? save.error.body : undefined;
+  // the window shows these, not the page
+  const isConfirmError = !!errorBody?.confirmationRequired || !!errorBody?.passwordRequired;
+
+  const env = (name: string) => (config ? environmentOf(config, name) : undefined);
+
+  const text = (
+    name: TextField | NumberField | ListField | typeof ALLOWED_HOSTS_FIELD,
+    type: 'text' | 'number' = 'text'
+  ) => (
+    <TextInput
+      id={name}
+      name={name}
+      type={type}
+      readOnly={!!env(name)}
+      value={draft?.[name] ?? ''}
+      hasError={!!errors[name]}
+      onChange={change}
+    />
+  );
+
+  const select = (name: SelectField, values: SelectInputOption[], hasWarning = false) => (
+    <SelectInput
+      id={name}
+      name={name}
+      value={draft?.[name] ?? ''}
+      values={values}
+      isDisabled={!!env(name)}
+      hasWarning={hasWarning}
+      onChange={change}
+    />
+  );
+
+  const isExternal = draft?.authenticationMethod === 'external';
+  const isCertificateValidationDisabled = draft?.certificateValidation === 'disabled';
+
+  return (
+    <SettingsPage
+      title={translate('GeneralSettings')}
+      hasPendingChanges={hasPendingChanges}
+      hasErrors={hasErrors}
+      isSaving={save.isPending}
+      onSavePress={handleSavePress}
+    >
+      <PageContentBody>
+        <div className={styles.section}>
+          <PageHeading scope="Settings" title="General" />
+
+          {isFetching && !isFetched ? <LoadingIndicator /> : null}
+
+          {!isFetching && error ? (
+            <Alert kind={kinds.DANGER}>{translate('GeneralSettingsLoadError')}</Alert>
+          ) : null}
+
+          {save.error && !isConfirmError ? (
+            <Alert kind={kinds.DANGER}>Unable to save General settings: {save.error.message}</Alert>
+          ) : null}
+
+          {config && draft && !error ? (
+            <div id="generalSettings">
+              <FieldSet legend="Downloads" caption="How fast XG downloads, and how many at once; the folders are in Settings › Downloads">
+                <Setting
+                  name="maxDownloadSpeedInKB"
+                  label="Speed Limit"
+                  help="Of each download, in kB/s; 0 for none"
+                  error={errors.maxDownloadSpeedInKB}
+                >
+                  {text('maxDownloadSpeedInKB', 'number')}
+                </Setting>
+                <Setting
+                  name="maxDownloads"
+                  label="Maximum Downloads"
+                  help="Downloads at once; 0 for no limit"
+                  error={errors.maxDownloads}
+                >
+                  {text('maxDownloads', 'number')}
+                </Setting>
+              </FieldSet>
+
+              <FieldSet legend="IRC" caption="The nick XG uses on every network, and its NickServ registration">
+                <Setting name="ircNick" label="Nick" help="XG's nick on every network" error={errors.ircNick}>
+                  {text('ircNick')}
+                </Setting>
+                <Setting
+                  name="ircPassword"
+                  label="NickServ Password"
+                  help={
+                    config.ircPasswordSet
+                      ? 'Set; leave it empty to keep it'
+                      : 'Not set; networks that ask for one refuse the nick'
+                  }
+                >
+                  <PasswordInput
+                    id="ircPassword"
+                    name="ircPassword"
+                    type="password"
+                    value={draft.ircPassword}
+                    placeholder={config.ircPasswordSet ? 'Set' : 'Not set'}
+                    onChange={change}
+                  />
+                </Setting>
+                <Setting name="ircRegisterEmail" label="NickServ Email" help="For registering the nick" isAdvanced={true}>
+                  {text('ircRegisterEmail')}
+                </Setting>
+                <Setting
+                  name="autoRegisterNickserv"
+                  label="Register Nick"
+                  help="When NickServ asks, with the password and email above"
+                  isAdvanced={true}
+                >
+                  <CheckInput
+                    id="autoRegisterNickserv"
+                    name="autoRegisterNickserv"
+                    value={draft.autoRegisterNickserv}
+                    onChange={change}
+                  />
+                </Setting>
+              </FieldSet>
+
+              <FieldSet
+                legend={translate('Host')}
+                caption="Where XG listens and what it calls itself; saved now, used after a restart, but for Application URL and Allowed Hosts"
+              >
+                <Setting
+                  name="bindAddress"
+                  label={translate('BindAddress')}
+                  help={translate('BindAddressHelpText')}
+                  requiresRestart={true}
+                  isAdvanced={true}
+                >
+                  {text('bindAddress')}
+                </Setting>
+                <Setting
+                  name="webserverPort"
+                  label={translate('PortNumber')}
+                  help="The port the container publishes must change with it"
+                  requiresRestart={true}
+                  error={errors.webserverPort}
+                >
+                  {text('webserverPort', 'number')}
+                </Setting>
+                <Setting
+                  name="urlBase"
+                  label={translate('UrlBase')}
+                  help={`${translate('UrlBaseHelpText')}, like /xg: the interface and every API move below it`}
+                  requiresRestart={true}
+                  isAdvanced={true}
+                >
+                  {text('urlBase')}
+                </Setting>
+                <Setting
+                  name="instanceName"
+                  label={translate('InstanceName')}
+                  help="Instance name in the tab and the header"
+                  requiresRestart={true}
+                  isAdvanced={true}
+                >
+                  {text('instanceName')}
+                </Setting>
+                <Setting
+                  name="applicationUrl"
+                  label={translate('ApplicationURL')}
+                  help={translate('ApplicationUrlHelpText')}
+                  isAdvanced={true}
+                >
+                  {text('applicationUrl')}
+                </Setting>
+                <Setting
+                  name="allowedHosts"
+                  label={translate('AllowedHosts')}
+                  help={translate('AllowedHostsHelpText')}
+                  error={errors.allowedHosts}
+                  environment={env('allowedHosts')}
+                >
+                  {text('allowedHosts')}
+                </Setting>
+              </FieldSet>
+
+              <FieldSet
+                legend={translate('Security')}
+                caption="Who needs the password; in effect as soon as it is saved"
+                notice={
+                  config.clientAddress ? (
+                    <Alert kind={kinds.INFO}>
+                      XG sees this browser as <strong>{config.clientAddress}</strong>
+                      {config.proxyAddress ? <> through the proxy <strong>{config.proxyAddress}</strong></> : null}.
+                      A change that would lock it out asks first.
+                    </Alert>
+                  ) : null
+                }
+              >
+                <Setting
+                  name="authenticationMethod"
+                  label={translate('Authentication')}
+                  help={translate('AuthenticationMethodHelpText')}
+                  environment={env('authenticationMethod')}
+                  warning={
+                    isExternal
+                      ? 'XG asks for no password at all: only for a reverse proxy in front of it that does the login, with XG reachable through that proxy only'
+                      : undefined
+                  }
+                >
+                  {select('authenticationMethod', authenticationMethods(config), isExternal)}
+                </Setting>
+                {isExternal ? null : (
+                  <Setting
+                    name="authenticationRequired"
+                    label={translate('AuthenticationRequired')}
+                    help={translate('AuthenticationRequiredHelpText')}
+                    environment={env('authenticationRequired')}
+                  >
+                    {select('authenticationRequired', AUTHENTICATION_REQUIRED)}
+                  </Setting>
+                )}
+                <Setting
+                  name="username"
+                  label={translate('Username')}
+                  help="Changed with the current password, at once: every other browser will have to log in again"
+                  environment={env('username')}
+                >
+                  <div className={formInputStyles.inputGroupContainer}>
+                    <div className={classNames(formInputStyles.inputGroup, !env('username') && formInputStyles.hasButtons)}>
+                      <div className={formInputStyles.inputContainer}>
+                        <TextInput
+                          id="username"
+                          name="username"
+                          value={config.username ?? ''}
+                          readOnly={true}
+                          hasButton={!env('username')}
+                          onChange={() => undefined}
+                        />
+                      </div>
+                      {env('username') ? null : (
+                        <FormInputButton
+                          kind={kinds.DEFAULT}
+                          title="Change Username"
+                          aria-label="Change Username"
+                          onPress={() => setCredentialChange('username')}
+                        >
+                          <Icon name={icons.EDIT} />
+                        </FormInputButton>
+                      )}
+                    </div>
+                  </div>
+                </Setting>
+                <Setting
+                  name="changePassword"
+                  label="Password"
+                  help="Changed at once: every other browser will have to log in again"
+                >
+                  {/* named by its text: the row's label would name it "Password" */}
+                  <Button onPress={() => setCredentialChange('password')}>
+                    Change Password
+                  </Button>
+                </Setting>
+                <Setting
+                  name="certificateValidation"
+                  label={translate('CertificateValidation')}
+                  help={translate('CertificateValidationHelpText')}
+                  warning={
+                    isCertificateValidationDisabled
+                      ? 'No certificate is checked: anyone between XG and a search engine, an IRC server, the IP lookup or a webhook can read and change what XG sends'
+                      : undefined
+                  }
+                >
+                  {select('certificateValidation', CERTIFICATE_VALIDATION, isCertificateValidationDisabled)}
+                </Setting>
+                <Setting
+                  name="trustedNetworks"
+                  label={translate('TrustedNetworks')}
+                  help={translate('TrustedNetworksHelpText')}
+                  error={errors.trustedNetworks}
+                  environment={env('trustedNetworks')}
+                >
+                  {text('trustedNetworks')}
+                </Setting>
+              </FieldSet>
+
+              <FieldSet legend="Logging" caption="Configure the logging level and log retention">
+                <Setting
+                  name="logLevel"
+                  label="Log Level"
+                  help="The log files of System › Log Files: xg.txt always, xg.debug.txt and xg.trace.txt at these levels. In effect at once"
+                  warning={draft?.logLevel === 'trace' ? 'Trace logging should only be enabled temporarily' : undefined}
+                  environment={env('logLevel')}
+                >
+                  {select('logLevel', LOG_LEVELS)}
+                </Setting>
+                <Setting
+                  name="logSizeLimit"
+                  label="Log Size Limit"
+                  help="Maximum log file size in MB before archiving. Default is 1MB."
+                  isAdvanced={true}
+                  error={errors.logSizeLimit}
+                >
+                  {text('logSizeLimit', 'number')}
+                </Setting>
+              </FieldSet>
+
+              {/* not advanced, unlike Sonarr: with every row advanced the section showed an empty box */}
+              <FieldSet legend={translate('Backups')} caption={translate('BackupsCaption')}>
+                <Setting
+                  name="backupFolder"
+                  label={translate('Folder')}
+                  help={translate('BackupFolderHelpText')}
+                  error={errors.backupFolder}
+                >
+                  {text('backupFolder')}
+                </Setting>
+                <Setting
+                  name="backupInterval"
+                  label={translate('Interval')}
+                  help={`${translate('BackupIntervalHelpText')}, in days`}
+                  error={errors.backupInterval}
+                >
+                  {text('backupInterval', 'number')}
+                </Setting>
+                <Setting
+                  name="backupRetention"
+                  label={translate('Retention')}
+                  help={`${translate('BackupRetentionHelpText')}, in days`}
+                  error={errors.backupRetention}
+                >
+                  {text('backupRetention', 'number')}
+                </Setting>
+              </FieldSet>
+
+              <FieldSet legend="History" caption="The downloads that Activity › History lists">
+                <Setting
+                  name="historyMaxAge"
+                  label="Maximum Age"
+                  help="Older downloads leave the history, in days; 0 keeps all"
+                  error={errors.historyMaxAge}
+                >
+                  {text('historyMaxAge', 'number')}
+                </Setting>
+              </FieldSet>
+
+              <FileHandlers handlers={config.fileHandlers ?? []} />
+
+              <ChangePasswordModal
+                what={credentialChange}
+                username={config.username ?? ''}
+                onModalClose={() => setCredentialChange(null)}
+              />
+
+              <ConfirmModal
+                isOpen={confirmChanges !== null}
+                kind={kinds.DANGER}
+                title="Confirm Security Changes"
+                message={
+                  <>
+                    {confirmChanges?.length ? (
+                      <>
+                        <p>Saving these settings will:</p>
+                        <ul>
+                          {confirmChanges.map((line) => (
+                            <li key={line}>{line}</li>
+                          ))}
+                        </ul>
+                      </>
+                    ) : null}
+                    {needsPassword ? (
+                      <form
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          handleConfirmSave();
+                        }}
+                      >
+                        <FormLabel name="securityPassword">Password</FormLabel>
+                        <TextInput
+                          id="securityPassword"
+                          name="securityPassword"
+                          type="password"
+                          autoComplete="current-password"
+                          value={password}
+                          onChange={({ value }) => setPassword(value)}
+                        />
+                      </form>
+                    ) : null}
+                    {save.error && save.variables?.password !== undefined && errorBody?.passwordRequired ? (
+                      <Alert kind={kinds.DANGER}>{save.error.message}</Alert>
+                    ) : null}
+                  </>
+                }
+                confirmLabel={confirmChanges?.length ? 'Save Anyway' : 'Save'}
+                isSpinning={isPending}
+                onConfirm={handleConfirmSave}
+                onCancel={handleConfirmCancel}
+              />
+            </div>
+          ) : null}
+        </div>
+      </PageContentBody>
+    </SettingsPage>
+  );
+}
+
+export default GeneralSettingsPage;

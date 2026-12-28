@@ -1,0 +1,10 @@
+{
+  "id": "devilirc",
+  "name": "DevilIrc",
+  "server": {"host": "irc.devilirc.net", "port": 6667},
+  "channels": ["#JuMaNji"],
+  "xdccEu": {},
+  "showcases": [
+    {"channel": "#jumanji", "nick": "^magicalista$", "line": "^\\[[^\\]]+\\]\\s+(?<year>\\d{4})-(?<month>\\d{2})-(?<day>\\d{2})\\.\\d{2}-\\d{2}\\.#\\.(?<name>\\S.*\\S)$"}
+  ]
+}

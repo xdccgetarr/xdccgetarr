@@ -1,0 +1,209 @@
+/* Copied from the styles of Sonarr's login.html (GPL-3.0-or-later), modified for
+   XDCCGetarr on 2026-12-20: a CSS module; the name instead of the 40px logo; room
+   on the sides of a phone narrower than the panel.
+   modified for XDCCGetarr on 2026-12-20: XDCCGetarr's 64px logo above the name. */
+.center {
+  display: flex;
+  justify-content: center;
+  padding: 0 16px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background-color: var(--paper);
+  color: var(--textColor);
+}
+
+.content {
+  flex: 0 1 325px;
+  min-width: 0;
+}
+
+.panel {
+  margin-top: 50px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background-color: var(--paperCard);
+}
+
+.panelHeader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 24px 24px 0;
+}
+
+.logo {
+  width: 64px;
+  height: 64px;
+}
+
+.brand {
+  color: var(--ink);
+  letter-spacing: -0.01em;
+  font-weight: 600;
+  font-size: 20px;
+  line-height: 40px;
+}
+
+.panelBody {
+  padding: 20px 24px 24px;
+}
+
+.signIn {
+  padding: 10px 0 16px;
+  color: var(--inkMuted);
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 600;
+  font-size: 11px;
+}
+
+.formGroup {
+  margin: 16px 0;
+}
+
+.formInput {
+  box-sizing: border-box;
+  padding: 10px 14px;
+  width: 100%;
+  height: 38px;
+  border: 1px solid var(--inputBorderColor);
+  border-radius: 8px;
+  background-color: var(--inputBackgroundColor);
+  color: var(--ink);
+  font-size: 14px;
+  font-family: inherit;
+  line-height: 1.4;
+
+  &::placeholder {
+    color: var(--inkFaint);
+  }
+
+  &:focus {
+    outline: 0;
+    border-color: var(--accent);
+    background-color: var(--paperCard);
+    box-shadow: none;
+  }
+
+  @media (pointer: coarse) {
+    font-size: 16px;
+  }
+}
+
+.button {
+  box-sizing: border-box;
+  display: block;
+  overflow: hidden;
+  margin-top: 20px;
+  padding: 11px 20px;
+  width: 100%;
+  border: 1px solid var(--primaryBorderColor);
+  border-radius: 8px;
+  background-color: var(--primaryBackgroundColor);
+  color: var(--primaryButtonColor);
+  vertical-align: middle;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  font-weight: 500;
+  font-size: 14px;
+  font-family: inherit;
+  line-height: 1.2;
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--primaryHoverBorderColor);
+    background-color: var(--primaryHoverBackgroundColor);
+    color: var(--primaryButtonColor);
+    text-decoration: none;
+  }
+
+  &:disabled {
+    opacity: 0.65;
+    cursor: default;
+  }
+}
+
+.loginFailed {
+  margin-top: 20px;
+  color: var(--dangerColor);
+  text-align: center;
+  font-size: 13px;
+}
+
+/* modified for XDCCGetarr on 2026-12-21: Sonarr's Remember Me, its link to the reset, and its reset panels */
+.rememberMeContainer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.rememberMe {
+  color: var(--inkSoft);
+  font-size: 13px;
+}
+
+.forgotPassword {
+  margin-left: auto;
+  color: var(--inkMuted);
+  text-decoration: none;
+  font-size: 13px;
+
+  &:focus,
+  &:hover {
+    color: var(--ink);
+    text-decoration: underline;
+  }
+
+  &:visited {
+    color: var(--inkMuted);
+  }
+}
+
+/* a longer text than Sonarr's buttons: on a 320px screen it wraps instead of being cut */
+.buttonWrap {
+  white-space: normal;
+}
+
+.buttonDefault {
+  border-color: var(--defaultBorderColor);
+  background-color: var(--defaultBackgroundColor);
+  color: var(--defaultColor);
+
+  &:hover {
+    border-color: var(--defaultHoverBorderColor);
+    background-color: var(--defaultHoverBackgroundColor);
+    color: var(--defaultColor);
+  }
+}
+
+.resetNote {
+  margin-top: 15px;
+  color: var(--textColor);
+  font-size: 13px;
+  line-height: 1.4;
+
+  & code {
+    color: var(--accent);
+    white-space: nowrap;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+  }
+}
+
+/* Sonarr's --forgotPasswordColor is defined by no theme: the text's colour */
+.backToLogin {
+  display: block;
+  margin-top: 15px;
+  color: var(--textColor);
+  text-decoration: none;
+  text-align: center;
+  font-size: 13px;
+}
+
+.resetSucceeded {
+  margin-top: 20px;
+  color: var(--textColor);
+  font-size: 14px;
+}

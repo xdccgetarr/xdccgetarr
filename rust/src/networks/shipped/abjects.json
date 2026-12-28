@@ -1,0 +1,8 @@
+{
+  "id": "abjects",
+  "name": "Abjects",
+  "server": {"host": "irc.abjects.net", "port": 6667},
+  "channels": ["#beast-xdcc", "#tmd-moviez", "#tmd-tvrips"],
+  "season": "s{season:2}e",
+  "xdccSearchCom": {}
+}

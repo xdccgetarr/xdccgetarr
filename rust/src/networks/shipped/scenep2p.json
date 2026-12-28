@@ -1,0 +1,8 @@
+{
+  "id": "scenep2p",
+  "name": "SceneP2P",
+  "server": {"host": "irc.scenep2p.net", "port": 6667},
+  "channels": ["#0day-mp3s"],
+  "season": "s{season:2}e",
+  "xdccSearchCom": {}
+}

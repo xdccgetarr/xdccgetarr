@@ -1,0 +1,9 @@
+# builds
+__pycache__/
+
+# editors and systems
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db

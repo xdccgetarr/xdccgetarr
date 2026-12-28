@@ -1,0 +1,108 @@
+name: Publish image
+
+# Builds main for amd64 and arm64 and publishes it as ghcr.io/xdccgetarr/xdccgetarr:latest and
+# :<version>-<commit>. Runs on every push to main, or by hand; a version already published
+# is not built again. On any other branch it does nothing: the workflow Rust builds and
+# starts the image of a pull request.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  VERSION: 4.1.0.0
+  IMAGE: ghcr.io/xdccgetarr/xdccgetarr
+
+jobs:
+  publish:
+    name: Build for amd64 and arm64
+    # a run started by hand on another branch must never move :latest
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # one run at a time, in push order: two merges close together ran in parallel, and the
+    # one that pushed last owned :latest, even when it was the older commit. GitHub keeps only
+    # the newest waiting run, so a commit in between may get no tag of its own.
+    concurrency:
+      group: publish
+      cancel-in-progress: false
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: The program has the same version
+        run: |
+          grep -F "XG_VERSION: &str = \"$VERSION\"" rust/src/store.rs
+
+      - name: Version
+        id: src
+        run: |
+          {
+            echo "version=$VERSION-$(git rev-parse --short=7 HEAD)"
+            echo "revision=$(git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Is this version published?
+        # a run started again must not move :latest back
+        id: check
+        env:
+          VERSION: ${{ steps.src.outputs.version }}
+        run: |
+          if docker buildx imagetools inspect "$IMAGE:$VERSION" >/dev/null 2>&1; then
+            echo "$IMAGE:$VERSION is already published, nothing to do."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Docker Buildx
+        if: steps.check.outputs.build == 'true'
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Is this the newest commit of main?
+        # a run that failed and is started again after a newer one gets only its own tag
+        id: newest
+        if: steps.check.outputs.build == 'true'
+        run: |
+          newest=$(git ls-remote origin refs/heads/main | cut -f1)
+          test -n "$newest"
+          if [ "$newest" = "$(git rev-parse HEAD)" ]; then
+            echo "latest=$IMAGE:latest" >> "$GITHUB_OUTPUT"
+          else
+            echo "main is at $newest now: :latest stays as it is."
+          fi
+
+      - name: Build and push image
+        if: steps.check.outputs.build == 'true'
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          # Docker media types: unRAID's update check needs them
+          outputs: type=image,push=true,oci-mediatypes=false
+          pull: true
+          provenance: false
+          tags: |
+            ${{ env.IMAGE }}:${{ steps.src.outputs.version }}
+            ${{ steps.newest.outputs.latest }}
+          labels: |
+            org.opencontainers.image.title=XDCCGetarr
+            org.opencontainers.image.source=https://github.com/xdccgetarr/xdccgetarr
+            org.opencontainers.image.licenses=GPL-3.0-or-later
+            org.opencontainers.image.version=${{ steps.src.outputs.version }}
+            org.opencontainers.image.revision=${{ steps.src.outputs.revision }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          # each version gets the security updates of its own day
+          no-cache-filters: image

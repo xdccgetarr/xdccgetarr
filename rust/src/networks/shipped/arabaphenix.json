@@ -1,0 +1,11 @@
+{
+  "id": "arabaphenix",
+  "name": "ArabaPhenix",
+  "server": {"host": "irc.arabaphenix.it", "port": 6667},
+  "channels": ["#arabafenice"],
+  "season": "{season}x",
+  "xdccEu": {},
+  "showcases": [
+    {"channel": "#arabafenice", "nick": "^AraBa\\|Vetrine$"}
+  ]
+}

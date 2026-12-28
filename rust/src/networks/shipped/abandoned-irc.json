@@ -1,0 +1,8 @@
+{
+  "id": "abandoned-irc",
+  "name": "Abandoned-IRC",
+  "server": {"host": "irc.abandoned-irc.net", "port": 6667},
+  "channels": ["#zombie-warez"],
+  "season": "s{season:2}e",
+  "xdccSearchCom": {}
+}

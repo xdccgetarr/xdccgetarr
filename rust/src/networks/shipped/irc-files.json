@@ -1,0 +1,13 @@
+{
+  "id": "irc-files",
+  "name": "Irc-Files",
+  "server": {"host": "irc.irc-files.org", "port": 6667},
+  "channels": ["#FaNtAsYlAnD", "#FILM", "#IRC-HD", "#SERIE-TV"],
+  "xdccEu": {},
+  "showcases": [
+    {"channel": "#Serie-TV", "nick": "^Vetrina$", "categories": ["tv"]},
+    {"channel": "#film", "nick": "^Lista-film$", "categories": ["movies"]},
+    {"channel": "#irc-HD", "nick": "^HD-Vetrina$"},
+    {"channel": "#FaNtAsYlAnD", "nick": "^Fatasyland-Vetrine$"}
+  ]
+}

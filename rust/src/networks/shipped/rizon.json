@@ -1,0 +1,8 @@
+{
+  "id": "rizon",
+  "name": "Rizon",
+  "server": {"host": "irc.rizon.net", "port": 6667},
+  "channels": ["#elitewarez", "#1Warez"],
+  "season": "s{season:2}e",
+  "xdccSearchCom": {}
+}

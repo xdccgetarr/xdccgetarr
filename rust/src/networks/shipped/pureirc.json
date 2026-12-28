@@ -1,0 +1,8 @@
+{
+  "id": "pureirc",
+  "name": "PureIRC",
+  "server": {"host": "irc.pureirc.com", "port": 6667},
+  "channels": ["#IdleKings"],
+  "season": "s{season:2}e",
+  "xdccSearchCom": {}
+}

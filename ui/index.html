@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- XG writes its URL base here (Settings › General › Host); the files below are relative to it -->
+    <base href="/" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="XDCCGetarr" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#b6e630" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#a1d206" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="mask-icon" href="/mask-icon.svg" color="#719d00" />
+    <title>XDCCGetarr</title>
+    <script>
+      // The first frame in the theme of Settings › UI, as this browser last read it
+      // (Settings/UI/UiSettingsProvider.tsx, which takes over once the page runs):
+      // Auto, or nothing read yet, follows the system
+      (function () {
+        var root = document.documentElement;
+        var saved = {};
+        try {
+          saved = JSON.parse(localStorage.getItem('xdccgetarr_ui_settings') || '{}') || {};
+        } catch (e) {}
+        var theme = saved.theme === 'light' || saved.theme === 'dark' ? saved.theme : null;
+        var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        root.setAttribute('data-theme', theme || (dark ? 'dark' : 'light'));
+        if (saved.headerColor === 'gradient') root.setAttribute('data-header-color', 'gradient');
+        if (saved.enableColorImpairedMode === true) root.setAttribute('data-color-impaired', '');
+      })();
+    </script>
+    <style>
+      html { background-color: var(--pageBackground); }
+      .root { overflow: hidden; height: 100%; }
+      @media only screen and (max-width: 768px) {
+        .root { display: flex; flex-direction: column; overflow: clip; min-height: 100%; height: auto; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="portal-root"></div>
+    <div id="root" class="root"></div>
+    <script type="module" src="/src/index.tsx"></script>
+  </body>
+</html>
