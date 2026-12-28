@@ -164,12 +164,14 @@ describe('statsData', () => {
     expect(summarize(stats([]))).toBeNull();
     expect(summarize(stats([sample(0, [['a', true]]), sample(5, [['a', true], ['b', false]], 0)]))).toEqual({
       downloaded: 300_000_000,
-      averageSpeed: 500_000,
+      // the sample without a download does not count
+      averageSpeed: 1_000_000,
       networksConnected: 1,
       networks: 2,
       botsOnline: 41,
       packets: 3000,
     });
+    expect(summarize(stats([sample(0, [], 0)]))?.averageSpeed).toBe(0);
   });
 });
 

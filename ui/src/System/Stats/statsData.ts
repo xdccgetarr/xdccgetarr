@@ -226,7 +226,7 @@ export function formatDecimalBytes(bytes: number) {
 
 export interface Summary {
   downloaded: number;
-  // bytes per second while XG ran
+  // bytes per second over the samples in which something was downloaded
   averageSpeed: number;
   networksConnected: number;
   networks: number;
@@ -242,10 +242,11 @@ export function summarize(stats: Stats): Summary | null {
   }
 
   const downloaded = stats.samples.reduce((sum, sample) => sum + sample.bytesReceived, 0);
+  const downloading = stats.samples.filter((sample) => sample.bytesReceived > 0).length;
 
   return {
     downloaded,
-    averageSpeed: downloaded / (stats.samples.length * stats.intervalSeconds),
+    averageSpeed: downloading === 0 ? 0 : downloaded / (downloading * stats.intervalSeconds),
     networksConnected: last.networks.filter((network) => network.connected).length,
     networks: last.networks.length,
     botsOnline: last.botsOnline,
