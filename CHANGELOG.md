@@ -2,6 +2,16 @@
 
 What changed for users. How to upgrade is in [docs/upgrading.md](docs/upgrading.md).
 
+## 4.1.1.0
+
+**Changed**
+- System › Stats: Average Speed is the average while XG downloads, not over the whole time.
+- System › Stats: the samples are kept for a year.
+- Smaller limits and fixes for the login, the connections and the showcases.
+
+**Fixed**
+- With Folder for Every Category, when an app removes the last download of a category with its files, the download's own folder is deleted too.
+
 ## 4.1.0.0
 
 Before you update, read [From 4.0](docs/upgrading.md#from-40).

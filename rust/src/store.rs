@@ -25,7 +25,7 @@ use crate::search::Indexed;
 use crate::settings::Settings;
 
 /// Kept in the store and in each backup. Cargo.toml has its first three numbers, publish.yml all of it.
-pub const XG_VERSION: &str = "4.1.0.0";
+pub const XG_VERSION: &str = "4.1.1.0";
 pub const SCHEMA_VERSION: i64 = 1;
 const SCHEMA: &str = include_str!("schema.sql");
 /// XG 3.4 and 3.5 have the same schema version without it.
