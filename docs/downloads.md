@@ -49,4 +49,5 @@ XG can run a command on every finished file: Settings › General › File Handl
 - Put each placeholder in double quotes: `x "%PATH%" "%FOLDER%/"`.
 - The command runs inside XG's container, so its program must be there.
 - The file name comes from the bot. Never pass it to a shell, such as `sh -c`.
+- For a download of Sonarr, Radarr or Lidarr, the app may import the file while the command still runs. Don't change the file there.
 - XG asks for your password when you change a handler.

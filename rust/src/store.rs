@@ -319,6 +319,9 @@ fn objects(store: &Connection) -> rusqlite::Result<BTreeMap<String, String>> {
     query.query_map([], object)?.collect()
 }
 
+/// Seconds. The page shows 30 days.
+const MAX_SAMPLE_AGE: i64 = 365 * 24 * 60 * 60;
+
 impl Store {
     pub fn path(folder: &str) -> String {
         format!("{folder}xgobjects.sqlite")
@@ -805,6 +808,7 @@ impl Store {
             ),
         )?;
         let id = transaction.last_insert_rowid();
+        transaction.execute("DELETE FROM snapshot WHERE time < ?1", [snapshot.time - MAX_SAMPLE_AGE])?;
         for network in &snapshot.networks {
             // a network is there once, under its last name
             let server: i64 = transaction.query_row(
@@ -1218,6 +1222,34 @@ pub mod tests {
         let left = packets(&model.lock().unwrap());
         assert_eq!(left.iter().filter(|(_, id)| ids.contains(id)).count(), 3);
         assert_eq!(packets(&store.load().unwrap()), left);
+    }
+
+    #[test]
+    fn packets_that_go_while_a_batch_fails() {
+        let folder = Folder::new();
+        let path = folder.path("store");
+        unusual(&path);
+        let mut store = Store::open(&path).unwrap();
+        let model = Mutex::new(store.load().unwrap());
+        announce(&model, 100);
+        let mut model = model.into_inner().unwrap();
+        // as save() does, whose write fails after a bot said that its packets from 70 on are gone
+        model.saving = std::mem::take(&mut model.unsaved);
+        model.remove_packets(1, 0, 0, 70);
+        let saving = std::mem::take(&mut model.saving);
+        model.unsaved.extend(saving);
+        // the next clean-up looks up all that is unsaved
+        let server = &mut model.servers[1];
+        server.common.connected = true;
+        server.channels[0].common.connected = true;
+        server.channels[0].bots[0].common.connected = true;
+        let left = &mut server.channels[0].bots[1];
+        left.common.connected = false;
+        left.last_contact = NetDate::default();
+        left.packets.clear();
+        assert_eq!(model.remove_offline_bots(NetDate::now()), 1);
+        let model = Mutex::new(model);
+        assert!(store.save(&model));
     }
 
     #[test]
@@ -1748,5 +1780,13 @@ pub mod tests {
             dump(&path)[3],
             format!("snapshot_server [Integer(1), Text(\"{}\"), Text(\"new\")]", guid(1))
         );
+        // the first one is too old now, and goes with its networks
+        store.add_snapshot(&sample(301 + MAX_SAMPLE_AGE, vec![])).unwrap();
+        assert_eq!(store.first_snapshot_time().unwrap(), Some(600));
+        let networks = dump(&path)
+            .iter()
+            .filter(|line| line.starts_with("snapshot_network "))
+            .count();
+        assert_eq!(networks, 2);
     }
 }

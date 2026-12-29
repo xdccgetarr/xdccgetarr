@@ -1065,6 +1065,18 @@ async fn a_folder_for_each_album() {
     assert!(!folder.exists());
     assert_eq!(fs::read_dir(test.dl()).unwrap().count(), 1);
 
+    // only this job knows the folder of its category
+    test.app.model.lock().unwrap().jobs.folders.categories = Categories {
+        all: true,
+        ..Categories::default()
+    };
+    let id = test.grab(album, "Music").await;
+    test.receive(album, ALBUM, 5000).await;
+    let folder = PathBuf::from(test.slots("history").await[0]["storage"].as_str().unwrap());
+    assert!(folder.starts_with(test.dl().join("Music")) && folder.join(ALBUM).exists());
+    test.delete(&id).await;
+    assert!(!folder.exists());
+
     // no empty folder stays: the move fails
     fs::remove_dir_all(test.dl()).unwrap();
     fs::create_dir(test.dl()).unwrap();

@@ -396,9 +396,11 @@ async fn history(app: &Arc<App>, parameter: &impl Fn(&str) -> String) -> Result<
             let with_files = parameter("del_files") == "1";
             let (removed, folders, used, left) = {
                 let mut model = app.model.lock().unwrap();
+                // before: the last job of a category takes it along
+                let used = model.jobs.categories();
                 let removed = model.remove_from_history(&ids);
                 let jobs = &model.jobs;
-                (removed, jobs.folders.clone(), jobs.categories(), jobs.history(""))
+                (removed, jobs.folders.clone(), used, jobs.history(""))
             };
             let count = removed.len();
             app.save().await;

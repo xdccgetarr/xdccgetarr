@@ -394,6 +394,8 @@ impl Places {
 
     /// One that XG works out an answer for keeps its place.
     async fn take_from_others(self: &Arc<Self>) -> Place {
+        // also when all of them ask again and again
+        let latest = Instant::now() + Self::PATIENCE;
         loop {
             let changed = self.changed.notified();
             if let Some(place) = self.take() {
@@ -402,7 +404,7 @@ impl Places {
             let longest = {
                 let mut state = self.state.lock().unwrap();
                 let first = state.waiting.first_entry();
-                match first.map(|first| (first.get().1 + Self::PATIENCE, first)) {
+                match first.map(|first| ((first.get().1 + Self::PATIENCE).min(latest), first)) {
                     Some((until, first)) if until <= Instant::now() => {
                         first.remove().0.cancel();
                         state.open -= 1;
@@ -686,6 +688,8 @@ impl Web {
             };
         }
         if below(path, API) {
+            // a password is checked to the end
+            let ends = get && !parts.headers.contains_key("x-xg-password");
             let mut call = Call {
                 headers: parts.headers,
                 caller,
@@ -694,7 +698,7 @@ impl Web {
             };
             return tokio::select! {
                 answer = self.clone().api(&method, &uri, &path[API.len()..], &mut call, body) => answer,
-                _ = gone.cancelled(), if get => StatusCode::NO_CONTENT.into_response(),
+                _ = gone.cancelled(), if ends => StatusCode::NO_CONTENT.into_response(),
             };
         }
         if !get {
@@ -946,7 +950,8 @@ fn is_page(path: &str) -> bool {
     let api = ["/api", "/sabnzbd", "/newznab", "/signalr"]
         .iter()
         .any(|api| below(path, api));
-    !api && !path.rsplit('/').next().unwrap_or("").contains('.')
+    // a browser takes // for another host
+    !api && !path.starts_with("//") && !path.rsplit('/').next().unwrap_or("").contains('.')
 }
 
 fn matches(pattern: &str, path: &str) -> bool {
@@ -1318,9 +1323,24 @@ mod tests {
         open[5].wait();
         let last = places.take_from_others().await;
         assert!(is_closed(&open, 5));
+        // all ask again and again, none of them waits for long
+        last.is_answered();
+        let asking = async {
+            loop {
+                for place in &open {
+                    place.is_answered();
+                    place.wait();
+                }
+                tokio::time::sleep(Places::PATIENCE / 2).await;
+            }
+        };
+        let newest = tokio::select! {
+            place = timeout(Places::PATIENCE * 2, places.take_from_others()) => place.unwrap(),
+            () = asking => unreachable!(),
+        };
         // each place is free once
         open.clear();
-        drop((new, last));
+        drop((new, last, newest));
         assert_eq!(places.state.lock().unwrap().open, 0);
         assert!(places.state.lock().unwrap().waiting.is_empty());
     }

@@ -12,6 +12,7 @@ use crate::names::{Day, Label, join_episode, label_of, posted};
 /// In UTF-16 units. A line of IRC has at most 512 bytes.
 const MAX_TEXT: usize = 512;
 const MAX_NICK: usize = 64;
+/// In bytes, as the name of a file.
 const MAX_NAME: usize = 255;
 const MAX_NICKS: usize = 1000;
 
@@ -88,7 +89,7 @@ impl Showcase {
         // one that takes too long to tell may be one to leave out
         let is_excluded = |exclude: &Regex| exclude.is_match(heard).unwrap_or(true);
         if self.skipping.lock().unwrap().contains(&nick.to_lowercase())
-            || units(&name) > MAX_NAME
+            || name.len() > MAX_NAME
             || self.exclude.as_ref().is_some_and(is_excluded)
         {
             return Some(None);
@@ -220,6 +221,9 @@ mod tests {
             assert_eq!(showcase.read("Vetrina", text, TODAY), None, "{text}");
         }
         let long = format!("[22/12] Some Show 1x04 {} mkv", "a".repeat(250));
+        assert_eq!(showcase.read("Vetrina", &long, TODAY), Some(None));
+        // short enough to read, too long for a file: 300 bytes
+        let long = format!("[22/12] Some Show 1x04 {} mkv", "가".repeat(100));
         assert_eq!(showcase.read("Vetrina", &long, TODAY), Some(None));
     }
 

@@ -798,6 +798,7 @@ impl Model {
             |key: &Key| !matches!(*key, Key::Packet(ks, kc, kb, p) if (ks, kc, kb) == (s, c, b) && p >= left);
         self.changed.retain(|(key, _)| is_there(key));
         self.unsaved.retain(|key, _| is_there(key));
+        self.saving.retain(|key, _| is_there(key));
         for p in place..left {
             self.unsaved.insert(Key::Packet(s, c, b, p), true);
         }

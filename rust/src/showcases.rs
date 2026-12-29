@@ -26,7 +26,7 @@ const DEFAULT_DAYS: i64 = 7;
 const MAX_ITEMS: usize = 20_000;
 /// The new items of one showcase: more than a bot lists of its last days after a join.
 const MAX_NEW_PER_HOUR: usize = 500;
-/// a full store is a few MB
+/// a full store is a few MB, with the longest names about 60
 const MAX_FILE: u64 = 100 << 20;
 
 const SECOND: i64 = 10_000_000;

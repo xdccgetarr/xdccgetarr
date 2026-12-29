@@ -714,6 +714,8 @@ impl Login {
         let (Some(name), Some(password), true) = (name, password, body.wrong.is_empty()) else {
             return error(StatusCode::BAD_REQUEST, "username and password are required");
         };
+        // its other fields may be large, and a refusal takes a second
+        drop(body);
         let client = call.caller.client;
         if let Some(until) = self.locked(client) {
             return refused(StatusCode::UNAUTHORIZED, LOGIN_FAILED, Some(until), json!({})).await;
@@ -990,6 +992,7 @@ impl Login {
         if !body.wrong.is_empty() || name.trim().is_empty() || password.trim().is_empty() || password != confirmation {
             return invalid("Username and password are required, and the passwords must match");
         }
+        drop(body);
         let mut wrong = Vec::new();
         if password == DEFAULT_PASSWORD {
             wrong.push("password must not be XG's default password".to_string());

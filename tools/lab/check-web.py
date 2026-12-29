@@ -257,7 +257,7 @@ def pages_and_files():
         xg.ask("HEAD", "/assets/app.js", 200)
         xg.ask("GET", "//assets//app.js", 200)
         for path in ("/assets/no.js /assets/../index.html /assets/%2e%2e/index.html /..%2fxg.js /x.y /api /api/x "
-                     "/sabnzbd /newznab /newznab/x /sabnzbd/api/x /assets/app.js.").split():
+                     "/sabnzbd /newznab /newznab/x /sabnzbd/api/x /assets/app.js. //example.org/x").split():
             xg.ask("GET", path, 404)
         tag, date = file.get("etag"), file.get("last-modified")
         xg.expect("Last-Modified", date, "Tue, 14 Nov 2023 22:13:20 GMT")
@@ -497,6 +497,17 @@ def lockout():
                     time.sleep(0.7)
             xg.each(leave)
         xg.login(401, contains="Too many failed", client="203.0.113.5")
+        # a client that leaves a download of a backup can log in after it
+        cookie = xg.login(client="203.0.113.7")
+        for after in (0.01, 0.03, 0.06):
+            def leave(one):
+                with socket.create_connection(("127.0.0.1", one.port)) as client:
+                    client.sendall(("GET /api/v1/system/backup/0/file HTTP/1.1\r\nHost: xg\r\nX-Requested-With: x\r\nX-Forwarded-For: 203.0.113.7\r\n"
+                                    "Cookie: %s\r\nX-XG-Password: %s\r\n\r\n" % (cookie(one), PASSWORD)).encode())
+                    time.sleep(after)
+            xg.each(leave)
+            time.sleep(1)
+        xg.login(client="203.0.113.7")
 
 
 def proxies():
