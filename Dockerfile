@@ -23,10 +23,13 @@ COPY rust/ ./
 # the settings use the interface's list
 COPY ui/src/Utilities/Date/timeZones.json /ui/src/Utilities/Date/
 
+# only /xg stays in the layer: the cache of Publish image keeps every layer
 RUN case "$TARGETARCH" in amd64) arch=x86_64 ;; arm64) arch=aarch64 ;; esac \
  && rustup target add $arch-unknown-linux-musl \
  && cargo zigbuild --release --locked --target $arch-unknown-linux-musl \
- && cp target/$arch-unknown-linux-musl/release/xg /xg
+ && cp target/$arch-unknown-linux-musl/release/xg /xg \
+ && rustup target remove $arch-unknown-linux-musl \
+ && rm -rf target "$CARGO_HOME/registry" /root/.cache
 
 
 FROM --platform=$BUILDPLATFORM node:26.15.1-bookworm-slim AS ui

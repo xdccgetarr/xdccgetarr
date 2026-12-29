@@ -1,35 +1,95 @@
 name: Publish image
 
 # Builds main for amd64 and arm64 and publishes it as ghcr.io/xdccgetarr/xdccgetarr:latest and
-# :<version>-<commit>. Runs on every push to main, or by hand; a version already published
-# is not built again. On any other branch it does nothing: the workflow Rust builds and
-# starts the image of a pull request.
+# :<version>-<commit>. Only what passed all of Rust and UI: in the pull request, for this same
+# commit, or else here, before the build. Runs on every push to main that changes more than text,
+# or by hand; a version already published is not built again. On any other branch it does nothing:
+# the workflow Rust builds and starts the image of a pull request.
+#
+# When a publication failed and only text was pushed since, nothing starts it again: run this
+# workflow by hand on main.
 
 on:
   push:
     branches: [main]
+    # the same list as in rust.yml and ui.yml, and in the step "newest". LICENSE and NOTICE are
+    # in the image
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 env:
   VERSION: 4.1.1.0
   IMAGE: ghcr.io/xdccgetarr/xdccgetarr
 
 jobs:
-  publish:
-    name: Build for amd64 and arm64
+  check:
+    name: Did the pull request check this commit?
     # a run started by hand on another branch must never move :latest
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    # one run at a time, in push order: two merges close together ran in parallel, and the
-    # one that pushed last owned :latest, even when it was the older commit. GitHub keeps only
-    # the newest waiting run, so a commit in between may get no tag of its own.
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      passed: ${{ steps.runs.outputs.passed }}
+    steps:
+      - name: Its runs of Rust and UI
+        # A run of a pull request checks out the merge with main. main only moves forward: when the
+        # same commit is now on main, it held all of main already, and the merge was its own code.
+        # Every run must have passed at the first attempt, as a later one may have run only some of the
+        # jobs: with none, another result or no answer, all is checked here.
+        id: runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=true
+          for workflow in rust.yml ui.yml; do
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?event=pull_request&head_sha=$GITHUB_SHA&per_page=100" --jq '
+              [.workflow_runs[]
+                | select(.event == "pull_request" and .head_sha == env.GITHUB_SHA and .head_repository.full_name == env.GITHUB_REPOSITORY)
+                | "\(.status) \(.conclusion) \(.run_attempt)"] | unique | join(", ")') || runs="no answer"
+            echo "$workflow: ${runs:-no run}"
+            [ "$runs" = "completed success 1" ] || passed=false
+          done
+          echo "passed=$passed" | tee -a "$GITHUB_OUTPUT"
+
+  rust:
+    name: Rust
+    needs: check
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.check.outputs.passed != 'true' }}
+    uses: ./.github/workflows/rust.yml
+
+  ui:
+    name: UI
+    needs: check
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.check.outputs.passed != 'true' }}
+    uses: ./.github/workflows/ui.yml
+
+  publish:
+    name: Build for amd64 and arm64
+    needs: [check, rust, ui]
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' && (needs.check.outputs.passed == 'true'
+      || (needs.rust.result == 'success' && needs.ui.result == 'success')) }}
+    runs-on: ubuntu-latest
+    # one at a time, so that an older commit never moves :latest after a newer one. All of them
+    # wait: a commit checked here may come after a newer one, and must not take its place.
     concurrency:
       group: publish
       cancel-in-progress: false
+      queue: max
     timeout-minutes: 30
     permissions:
       contents: read
       packages: write
+    outputs:
+      build: ${{ steps.check.outputs.build }}
+      version: ${{ steps.src.outputs.version }}
     steps:
       - name: Check out
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -70,17 +130,17 @@ jobs:
         if: steps.check.outputs.build == 'true'
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
-      - name: Is this the newest commit of main?
-        # a run that failed and is started again after a newer one gets only its own tag
+      - name: Is this the newest code of main?
+        # an older commit gets only its own tag. A newer one that changes only text publishes
+        # nothing, so it does not count
         id: newest
         if: steps.check.outputs.build == 'true'
         run: |
-          newest=$(git ls-remote origin refs/heads/main | cut -f1)
-          test -n "$newest"
-          if [ "$newest" = "$(git rev-parse HEAD)" ]; then
+          git fetch --depth=1 origin refs/heads/main
+          if git diff --quiet HEAD FETCH_HEAD -- . ':!*.md' ':!docs'; then
             echo "latest=$IMAGE:latest" >> "$GITHUB_OUTPUT"
           else
-            echo "main is at $newest now: :latest stays as it is."
+            echo "main has newer code, at $(git rev-parse FETCH_HEAD): :latest stays as it is."
           fi
 
       - name: Build and push image
@@ -106,3 +166,28 @@ jobs:
           cache-to: type=gha,mode=max
           # each version gets the security updates of its own day
           no-cache-filters: image
+
+  memory:
+    name: Memory on arm64
+    # of the image just published, in the run's summary. Nothing waits for it, and it fails nothing
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.publish.outputs.build == 'true' }}
+    continue-on-error: true
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.publish.outputs.version }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Measure
+        # stores of no packets and of 100,000, then 20 channels with 10,000 users
+        run: |
+          docker pull -q "$IMAGE:$VERSION"
+          measure() { sudo python3 rust/lab/measure.py "$IMAGE:$VERSION" "$@" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          for packets in 0 100000; do
+            tools/lab/check-image.py --store "$packets" "$RUNNER_TEMP/$packets.sqlite"
+            measure "$RUNNER_TEMP/$packets.sqlite"
+          done
+          measure "$RUNNER_TEMP/100000.sqlite" --crowd 500

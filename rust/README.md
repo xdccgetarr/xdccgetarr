@@ -96,7 +96,7 @@ docker build -t xg .
 tools/lab/check-image.py xg
 ```
 
-The version is in `src/store.rs`, `Cargo.toml` and `.github/workflows/publish.yml`. A push to `main` publishes the image.
+The version is in `src/store.rs`, `Cargo.toml` and `.github/workflows/publish.yml`. A push to `main` publishes the image, unless it changes only text (`*.md`, `docs/`).
 
 `lab/measure.py` measures the memory of an image, on a store and under load. With `--crowd 500` it also joins 20 channels with 500 users in each:
 

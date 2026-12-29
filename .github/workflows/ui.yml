@@ -2,18 +2,24 @@ name: UI
 
 # The new web interface (ui/): types, unit tests, the production build, and
 # screenshots of every page against ui/mock (a fake XG, no IRC), kept as the
-# run's "screenshots" artifact for review.
+# run's "screenshots" artifact for review. For every pull request into main that changes more
+# than text, and called by Publish image for a commit that no pull request checked.
 
 on:
   pull_request:
-    paths:
-      - "ui/**"
-      - ".github/workflows/ui.yml"
+    # Publish image trusts these runs: only those merged with main
+    branches: [main]
+    # the same list as in rust.yml and publish.yml
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+  workflow_call:
   workflow_dispatch:
 
-# a new push to the same pull request replaces the run of the old one
+# a new push to the same pull request replaces the run of the old one. Not github.workflow: in a
+# called workflow that is the caller
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ui-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 permissions:
