@@ -50,7 +50,7 @@ You need Docker. The image runs on amd64 and arm64.
    | Settings › General › IRC | Nick | your nick, the same on every network |
    | Settings › General › IRC | NickServ Password | only if your nick is registered on the network |
 
-5. Open **Networks**, add a server, click it and add a channel. After a few minutes the packets its bots announce are in **Search**. Click the arrow of one to download it.
+5. Open **Networks › Add Server**, pick a network and press **Save**: its channels are already ticked. For a network that is not in the list, pick **Generic** and write its server and channels. After a few minutes the packets its bots announce are in **Search**. Click the arrow of one to download it. If none appear, the network may [only answer searches](#add-a-network-that-only-answers-searches).
 
 ## Connect the *arr apps
 
@@ -61,9 +61,8 @@ First create a key in **Settings › API Keys** and tick **Enable**: new keys st
 | Setting | Value |
 | --- | --- |
 | URL | `http://YOUR-SERVER:5556/newznab` |
-| API Path | `/api` |
+| API Path (advanced) | `/api` |
 | API Key | the key from XG |
-| Categories | Movies, TV, Audio |
 | Sync Profile | *Standard* |
 
 Use an address that Sonarr, Radarr and Lidarr can reach too, not `localhost`: they fetch the result from XG themselves. The test needs at least one bot online.
@@ -73,10 +72,12 @@ Use an address that Sonarr, Radarr and Lidarr can reach too, not `localhost`: th
 | Setting | Value |
 | --- | --- |
 | Host, Port | your server, `5556` |
-| URL Base | `/sabnzbd` |
+| URL Base (advanced) | `/sabnzbd` |
 | API Key | the key from XG |
 | Username, Password | empty |
 | Category | Sonarr `tv`, Radarr `movies`, Lidarr `music` |
+
+Click *Show Advanced* if you don't see a field marked *advanced*.
 
 **Folders:** mount the same downloads folder as `/downloads` in these containers too. If the path differs there, add a Remote Path Mapping in the app.
 
@@ -100,7 +101,7 @@ More in [Networks](docs/networks.md). To put a network's list of new releases in
 
 | What you see | What to do |
 | --- | --- |
-| XG doesn't start, and `docker logs xdccgetarr` says *Permission denied* | The folders don't belong to XG's user. Repeat the `chown` of step 2. |
+| XG doesn't start, and `docker logs xdccgetarr` says *Permission denied* | The folders don't belong to XG's user. Repeat the `chown` of step 2, then run `docker compose restart`. |
 | *API Key Incorrect* or *Incorrect user credentials* | The key is still disabled. Click it in Settings › API Keys and tick Enable. |
 | The indexer test finds nothing | No bot with a matching packet is online. Wait until XG has joined a channel, then test again. |
 | The download ends in XG, but the app doesn't import it | The app sees the folder under another path. Mount it at the same path, or add a Remote Path Mapping. |

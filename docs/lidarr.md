@@ -2,7 +2,7 @@
 
 ## Connect it
 
-**Through Prowlarr:** add Lidarr under Settings › Apps, and give the XG indexer the category *Audio* (3000). If you added the indexer before XG had that category, restart Prowlarr, then open the indexer and save it again.
+**Through Prowlarr:** add Lidarr under Settings › Apps. Prowlarr reads the category *Audio* (3000) from XG by itself. If you added the indexer before XG had that category, restart Prowlarr, then open the indexer and save it again.
 
 **Without Prowlarr:** in Lidarr, Settings › Indexers › + › *Newznab*, with the URL `http://YOUR-SERVER:5556/newznab`, the API path `/api`, your XG key and the category *Audio*.
 
