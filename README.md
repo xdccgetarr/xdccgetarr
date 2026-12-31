@@ -30,7 +30,9 @@ You need Docker. The image runs on amd64 and arm64.
          - ./downloads:/downloads
    ```
 
-2. Create the two folders, give them to XG's user (99:100) and start it:
+2. Create the two folders, give them to XG's user (99:100) and start it.
+
+   To use another user, first add for example `user: "1000:1000"` to the compose file, under `xg:`, and write the same numbers in `chown`. XG never runs as root.
 
    ```bash
    mkdir -p config downloads
@@ -49,8 +51,6 @@ You need Docker. The image runs on amd64 and arm64.
    | Settings › General › IRC | NickServ Password | only if your nick is registered on the network |
 
 5. Open **Networks**, add a server, click it and add a channel. After a few minutes the packets its bots announce are in **Search**. Click the arrow of one to download it.
-
-To run XG as another user, add for example `user: "1000:1000"` to the compose file and use the same numbers in `chown`. XG never runs as root.
 
 ## Connect the *arr apps
 
