@@ -7,7 +7,7 @@ docker compose pull
 docker compose up -d
 ```
 
-Make a [backup](backups.md) first. `latest` is the newest version. To stay on one, use its tag, such as `4.1.2-…`, from the [list of images](https://github.com/xdccgetarr/xdccgetarr/pkgs/container/xdccgetarr).
+Make a [backup](backups.md) first. `latest` is the newest version. To stay on one, use its tag, such as `4.1.3-…`, from the [list of images](https://github.com/xdccgetarr/xdccgetarr/pkgs/container/xdccgetarr).
 
 ## From 4.0
 

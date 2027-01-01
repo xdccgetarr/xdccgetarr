@@ -2,6 +2,17 @@
 
 What changed for users. How to upgrade is in [docs/upgrading.md](docs/upgrading.md).
 
+## 4.1.3
+
+**Changed**
+- Fewer writes to the disk when bots repeat their packets.
+- The search of the Search page is faster.
+
+**Fixed**
+- A channel whose name starts with `##` keeps both signs when you add it with its server.
+- `XG_CATEGORY_FOLDERS` and `XG_JOB_FOLDER_CATEGORIES` also take one category per line.
+- The web page refuses addresses such as `192.168.001.0` at once.
+
 ## 4.1.2
 
 **Removed**

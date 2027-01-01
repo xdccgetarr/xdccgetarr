@@ -1013,7 +1013,7 @@ mod tests {
         let settings = String::from_utf8(content(CONFIG)).unwrap();
         assert_eq!(settings, data.read(CONFIG));
         assert_eq!(content(JOBS), b"[]");
-        assert!(content(INFO).starts_with(b"v4.1.2\n20"));
+        assert!(content(INFO).starts_with(b"v4.1.3\n20"));
         assert_eq!(zip.len(), 4);
 
         let listed = list(&data.app);
