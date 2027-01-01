@@ -410,7 +410,7 @@ fn categories(name: &str, value: &str) -> Option<Categories> {
         categories.all = true;
         return Some(categories);
     }
-    for entry in value.split([',', ';', ' ']).filter(|entry| !entry.is_empty()) {
+    for entry in list(value) {
         match category(entry) {
             Ok(category) => add_category(&mut categories.folders, category, String::new()),
             Err(error) => log(
@@ -809,6 +809,8 @@ mod tests {
             folders(&[("XG_CATEGORY_FOLDERS", "a,A;../b")]),
             [("a".into(), "".into())]
         );
+        let lines = [("tv".into(), "".into()), ("movies".into(), "".into())];
+        assert_eq!(folders(&[("XG_CATEGORY_FOLDERS", "tv\r\n\tmovies\n")]), lines);
     }
 
     #[test]

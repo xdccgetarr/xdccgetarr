@@ -9,12 +9,9 @@ export function parseNetworks(text: string): string[] {
     .filter(Boolean);
 }
 
-const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
-
-function isIpv4(address: string) {
-  const parts = IPV4.exec(address);
-
-  return !!parts && parts.slice(1).every((part) => Number(part) <= 255);
+// four dotted numbers of 0 to 255, as XG takes them (no 1234, 192.168.1, 192.168.001.0 or 0x7f.0.0.1)
+export function isIpv4(address: string) {
+  return /^(0|[1-9]\d{0,2})(\.(0|[1-9]\d{0,2})){3}$/.test(address) && address.split('.').every((part) => Number(part) <= 255);
 }
 
 function isIpv6(address: string) {

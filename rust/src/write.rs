@@ -158,17 +158,26 @@ fn by_hand(body: &mut Body, old: Choice) -> Choice {
     }
 }
 
+/// With a `#` in front when it has none: `##lab` is another channel than `#lab`. None without a name.
+fn with_hash(name: &str) -> Option<String> {
+    match name.trim_start_matches('#') {
+        "" => None,
+        bare if bare == name => Some(format!("#{name}")),
+        _ => Some(name.into()),
+    }
+}
+
 fn channel_names(body: &mut Body) -> Option<Vec<String>> {
     let names = body.texts("channels", 100, 200)?;
-    let names: Vec<String> = names
+    let names: Option<Vec<String>> = names
         .iter()
-        .map(|name| format!("#{}", name.trim().trim_start_matches('#')))
+        .map(|name| with_hash(name.trim()).filter(|name| irc::is_channel_name(name)))
         .collect();
-    if names.iter().any(|name| name == "#" || !irc::is_channel_name(name)) {
+    if names.is_none() {
         body.wrong
             .push("channels must have names without spaces or commas".into());
     }
-    Some(names)
+    names
 }
 
 /// From a definition, or by hand.
@@ -268,15 +277,11 @@ fn add_channel(app: &App, mut body: Body) -> Answer {
     let name = body.text("name", 200);
     let (_, message) = message(&mut body);
     require(&mut body, guid.is_some(), "serverGuid is required")?;
-    let name = word(name.as_deref());
-    let is_name = !name.trim_start_matches('#').is_empty();
-    require(&mut body, is_name, "name is required, without spaces")?;
-    let is_one = irc::is_channel_name(name);
+    let name = with_hash(word(name.as_deref()));
+    require(&mut body, name.is_some(), "name is required, without spaces")?;
+    let name = name.unwrap_or_default();
+    let is_one = irc::is_channel_name(&name);
     require(&mut body, is_one, "name must not have commas")?;
-    let name = match name.starts_with('#') {
-        true => name.into(),
-        false => format!("#{name}"),
-    };
     let server = guid.unwrap_or_default();
     if app.model.lock().unwrap().find_server(server).is_none() {
         return Err(Box::new(error(StatusCode::NOT_FOUND, "Unknown server")));
@@ -468,4 +473,22 @@ fn enable_api_key(app: &App, id: &str, body: Body) -> Answer {
         model.touch(key);
     }
     Ok(answer(StatusCode::OK, &api_key(&model.api_keys[k])))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_channel_keeps_its_signs() {
+        let names = |names: &str| {
+            let mut body = Body::new(format!(r#"{{"channels": {names}}}"#).as_bytes());
+            (channel_names(&mut body), body.wrong.len())
+        };
+        let right = ["#lab", "#lab", "##lab"].map(String::from).to_vec();
+        assert_eq!(names(r###"["lab", " #lab ", "##lab"]"###), (Some(right), 0));
+        for wrong in ["", "#", "##", "a b", "#a,b"] {
+            assert_eq!(names(&format!(r#"["{wrong}"]"#)), (None, 1), "{wrong}");
+        }
+    }
 }

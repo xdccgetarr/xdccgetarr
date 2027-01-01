@@ -25,6 +25,7 @@ use crate::App;
 use crate::log::{Level, date_time, local, log};
 use crate::login::{self, sha256};
 use crate::model::iso;
+use crate::policy::clipped;
 use crate::settings::{self, Settings};
 use crate::store::{self, XG_VERSION};
 
@@ -537,15 +538,6 @@ fn unpack(zip: &Path, folder: &str, stopping: &AtomicBool) -> Result<Vec<&'stati
         return Err(format!("It is no XG backup: it holds neither {STORE} nor {CONFIG}"));
     }
     Ok(names)
-}
-
-/// A name of a stranger, for a message.
-fn clipped(name: &str) -> String {
-    let name: String = name.chars().filter(|c| !c.is_control()).collect();
-    match name.char_indices().nth(80) {
-        Some((end, _)) => format!("{}…", &name[..end]),
-        None => name,
-    }
 }
 
 /// Checks the xg.config. One without a web password gets that of now.
@@ -1288,7 +1280,7 @@ mod tests {
         data.write("not.zip", "plain text");
         data.refused(Path::new(&data.file("not.zip")), "It is no zip file");
         let long = "x".repeat(100);
-        data.refused(&data.zip(&[(&long, b"")]), &format!("it holds {}…", "x".repeat(80)));
+        data.refused(&data.zip(&[(&long, b"")]), &format!("it holds {}…", "x".repeat(64)));
     }
 
     #[test]

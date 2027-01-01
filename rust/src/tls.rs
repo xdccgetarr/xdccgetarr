@@ -80,7 +80,8 @@ impl Certificates {
     }
 }
 
-/// Loopback, private and link-local addresses, as Certificate Validation means them.
+/// Loopback, private and link-local addresses, as Certificate Validation and the login mean them. IPv4
+/// written as IPv6 is IPv4.
 pub fn is_local(address: IpAddr) -> bool {
     match address.to_canonical() {
         IpAddr::V4(v4) => v4.is_loopback() || v4.is_private() || v4.is_link_local(),

@@ -18,6 +18,7 @@ use crate::names::{Day, Kind, Label, days_of, is_other_release, key_of, kind_of,
 use crate::networks::definition::same;
 use crate::networks::showcase::Release;
 use crate::search::{Filter, Place, by_key_start, by_keys, found};
+use crate::settings::write_private;
 use crate::{App, networks};
 
 const DAYS_VARIABLE: &str = "XG_SHOWCASE_DAYS";
@@ -147,16 +148,8 @@ struct StoredSource {
 
 const NEVER: &str = "0001-01-01T00:00:00";
 
-/// A day, and a time with or without a fraction, in UTC.
 fn ticks(text: &str) -> Option<i64> {
-    let (day, time) = text.trim_end_matches('Z').split_once('T')?;
-    let (time, fraction) = time.split_once('.').unwrap_or((time, ""));
-    let [hours, minutes, seconds] = time.split(':').map(|n| n.parse::<i64>().ok()).collect::<Vec<_>>()[..] else {
-        return None;
-    };
-    let fraction: i64 = format!("{fraction:0<7}").get(..7)?.parse().ok()?;
-    let seconds = hours? * 3600 + minutes? * 60 + seconds?;
-    Some(day_ticks(self::day(day)?) + seconds * SECOND + fraction)
+    NetDate::from_json(text).map(NetDate::ticks)
 }
 
 fn day(text: &str) -> Option<Day> {
@@ -167,10 +160,6 @@ fn day(text: &str) -> Option<Day> {
         parts.next()?.parse().ok()?,
     );
     ((1..=9999).contains(&day.0) && (1..=12).contains(&day.1) && (1..=31).contains(&day.2)).then_some(day)
-}
-
-fn day_ticks(day: Day) -> i64 {
-    (days_of(day) + 719_162) * DAY
 }
 
 fn now() -> i64 {
@@ -515,11 +504,7 @@ fn save_at(showcases: &Mutex<Showcases>, at_once: bool, now: i64) {
             attempts: item.attempts,
         })
         .collect();
-    let write = || {
-        let temporary = format!("{path}.tmp");
-        std::fs::write(&temporary, serde_json::to_vec(&stored)?)?;
-        std::fs::rename(&temporary, &path)
-    };
+    let write = || write_private(&path, &serde_json::to_vec(&stored)?);
     if let Err(error) = write() {
         log(
             Level::Warn,
@@ -810,6 +795,10 @@ mod tests {
 
     type Said = (&'static str, &'static str, &'static str, &'static str);
     const LAB: Said = ("lab", "#lab", "Vetrina", "Some.Show.1x04");
+
+    fn day_ticks(day: Day) -> i64 {
+        (days_of(day) + 719_162) * DAY
+    }
 
     #[test]
     fn times() {

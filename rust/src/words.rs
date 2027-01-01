@@ -138,9 +138,10 @@ fn push_folded(word: &mut String, c: char) {
         rows.flat_map(|(to, from)| from.chars().map(|c| (c, *to))).collect()
     });
     let c = lower(c);
-    match LETTERS.get(&c) {
-        Some(folded) if !c.is_ascii() => word.push_str(folded),
-        _ => word.push(c),
+    let folded = if c.is_ascii() { None } else { LETTERS.get(&c) };
+    match folded {
+        Some(folded) => word.push_str(folded),
+        None => word.push(c),
     }
 }
 

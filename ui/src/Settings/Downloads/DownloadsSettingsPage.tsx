@@ -15,6 +15,7 @@ import PageContentBody from 'Components/Page/PageContentBody';
 import PageHeading from 'Components/Page/PageHeading';
 import { kinds } from 'Helpers/Props';
 import translate from 'Utilities/String/translate';
+import { isIpv4 } from '../networks';
 import Setting, { environmentOf } from '../Setting';
 import SettingsPage from '../SettingsPage';
 import styles from '../Settings.module.css';
@@ -47,15 +48,11 @@ function draftOf(config: XgConfig): Draft {
   return draft;
 }
 
-// four dotted numbers of 0 to 255, as XG takes them (no 1234, 192.168.1 or 0x7f.0.0.1)
-const isIPv4 = (value: string) =>
-  /^(0|[1-9]\d{0,2})(\.(0|[1-9]\d{0,2})){3}$/.test(value) && value.split('.').every((part) => Number(part) <= 255);
-
 // as XG checks them; XG's answer says more
 const CHECKS: Partial<Record<TextField, (value: string) => string | undefined>> = {
   passiveDccPorts: (value) => (/^[\d\s,;:-]*$/.test(value) ? undefined : 'Ports like 50000-50004, or 50000:61234'),
   passiveDccAddress: (value) =>
-    !value.trim() || isIPv4(value.trim()) ? undefined : 'An IPv4 address of four dotted numbers, or empty to look it up',
+    !value.trim() || isIpv4(value.trim()) ? undefined : 'An IPv4 address of four dotted numbers, or empty to look it up',
   passiveDccAddressUrl: (value) =>
     !value.trim() || /^https?:\/\/[^\s/@]+/i.test(value.trim()) ? undefined : 'An http or https URL',
 };

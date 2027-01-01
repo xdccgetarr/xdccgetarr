@@ -691,7 +691,13 @@ impl Store {
                     ON CONFLICT (guid) DO UPDATE SET ({columns}) = ({marks})"
                 )
             } else {
-                format!("UPDATE {name} SET ({columns}) = ({marks}) WHERE guid = ?1")
+                // without the parent, which stays the same: its index would be written each time
+                let own = columns
+                    .split(", ")
+                    .zip(2..)
+                    .filter(|(column, _)| !column.ends_with("_guid"));
+                let own: Vec<String> = own.map(|(column, mark)| format!("{column} = ?{mark}")).collect();
+                format!("UPDATE {name} SET {} WHERE guid = ?1", own.join(", "))
             };
             transaction.prepare_cached(&sql)?.execute(params_from_iter(values))?;
             if let Some((server, choice)) = choice {
@@ -1180,6 +1186,32 @@ pub mod tests {
         assert!(Store::open(&copy).unwrap().save(&model));
         assert_eq!(dump(&copy), rows_by_parent(before));
         assert!(model.lock().unwrap().unsaved.is_empty());
+    }
+
+    #[test]
+    fn a_known_packet_keeps_its_bot() {
+        let folder = Folder::new();
+        let path = folder.path("store");
+        unusual(&path);
+        let mut store = Store::open(&path).unwrap();
+        let model = Mutex::new(store.load().unwrap());
+        // an UPDATE that names the column writes its index, also with the same value
+        let trigger = "CREATE TEMP TRIGGER parent BEFORE UPDATE OF bot_guid ON packet
+            BEGIN SELECT RAISE(ABORT, 'the bot is written'); END";
+        store.connection.execute_batch(trigger).unwrap();
+        let packets = |model: &Model| -> Vec<_> {
+            let packets = model.servers[1].channels[0].bots[0].packets.iter();
+            packets.map(|packet| (packet.common.guid, packet.size)).collect()
+        };
+        let before = packets(&model.lock().unwrap());
+        announce(&model, 1);
+        assert!(store.save(&model));
+        let after = packets(&store.load().unwrap());
+        assert_eq!(after, packets(&model.lock().unwrap()));
+        assert_eq!(
+            (after.len(), after[0]),
+            (before.len() + 1, (before[0].0, before[0].1 + 1))
+        );
     }
 
     #[test]

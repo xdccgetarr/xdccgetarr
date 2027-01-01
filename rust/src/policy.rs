@@ -6,6 +6,7 @@ use std::net::IpAddr;
 use crate::environment::{Security, address, allowed_hosts, network, one_of, trusted_networks};
 use crate::log::{Level, log};
 use crate::settings::Settings;
+use crate::tls::is_local;
 
 pub const METHODS: [&str; 3] = ["Forms", "Basic", "External"];
 pub const REQUIRED: [&str; 3] = ["Enabled", "DisabledForLocalAddresses", "DisabledForLocalhost"];
@@ -206,19 +207,6 @@ fn contains((first, length): (IpAddr, u8), address: IpAddr) -> bool {
             (first.to_bits() ^ address.to_bits()).leading_zeros() >= length.into()
         }
         _ => false,
-    }
-}
-
-fn is_local(address: IpAddr) -> bool {
-    match address {
-        IpAddr::V4(address) => address.is_loopback() || address.is_private() || address.is_link_local(),
-        IpAddr::V6(address) => {
-            address.is_loopback()
-                || address.is_unique_local()
-                || address.is_unicast_link_local()
-                // site-local, the unique-local of before
-                || address.segments()[0] & 0xffc0 == 0xfec0
-        }
     }
 }
 
