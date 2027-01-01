@@ -220,7 +220,7 @@ def status(both):
     for xg, answer in zip(both.all, both.ask("GET", "/api/v1/system/status", 200, same=False, Cookie=cookie)):
         found = json.loads(neutral(xg, answer.body.decode()))
         assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z", found["startTime"]) and 0 <= found["uptimeSeconds"] < 600, found
-        assert re.fullmatch(r"\d+(\.\d+){3}", found["version"]), found
+        assert re.fullmatch(r"\d+(\.\d+){2,3}", found["version"]), found
         texts.append(json.dumps({name: value for name, value in found.items() if name not in (
             "version", "startTime", "uptimeSeconds", "runtime", "runtimeName", "runtimeVersion", "isNetCore", "databaseVersion")}) + str(list(found)))
     both.same("the status", *texts)

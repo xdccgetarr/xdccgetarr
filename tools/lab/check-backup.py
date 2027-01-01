@@ -175,7 +175,7 @@ def one_makes_the_other_restores(maker, restorer, name, port):
     with zipfile.ZipFile(made) as content:
         same("the files of the backup", content.namelist(), [*DATA, "INFO"])
         same("xg.config in it", content.read("xg.config"), config)
-        assert re.fullmatch(rb"v4\.\d+\.\d+\.\d+\r?\n\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\r?\n", content.read("INFO")), content.read("INFO")
+        assert re.fullmatch(rb"v4(\.\d+){2,3}\r?\n\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\r?\n", content.read("INFO")), content.read("INFO")
     same("what else is in its folder", list(made.parent.iterdir()), [made])
     same("the mode of the backup", mode(made), "0o600")
 
