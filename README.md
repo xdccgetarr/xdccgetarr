@@ -10,7 +10,10 @@ XDCCGetarr (XG for short) downloads files from XDCC bots on IRC; each file a bot
 
 You need Docker. The image runs on amd64 and arm64.
 
-1. In an empty folder, save this as `docker-compose.yml`:
+1. In an empty folder, save this as `docker-compose.yml`, with your own values for:
+
+   - `user`: your user and group. The command `id` shows both numbers. XG doesn't run as root.
+   - `TZ`: your time zone, such as `America/New_York`.
 
    ```yaml
    services:
@@ -18,20 +21,20 @@ You need Docker. The image runs on amd64 and arm64.
        image: ghcr.io/xdccgetarr/xdccgetarr:latest
        container_name: xdccgetarr
        restart: unless-stopped
-       user: "1000:1000"   # your user and group: the command "id" shows them; not root
+       user: "1000:1000"
        logging:
          driver: json-file
          options: { max-size: "10m", max-file: "3" }
        ports:
          - "5556:5556"
        environment:
-         TZ: Etc/UTC   # your time zone, such as America/New_York
+         TZ: Etc/UTC
        volumes:
          - ./config:/config
          - ./downloads:/downloads
    ```
 
-2. Create the two folders, give them to the `user` of the file above, and start XG. If you changed that `user`, write your numbers in `chown` too.
+2. Create the two folders, give them to the same user, and start XG. In `chown`, write the numbers you put in `user`.
 
    ```bash
    mkdir -p config downloads
