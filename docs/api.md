@@ -43,7 +43,7 @@ curl -b jar -H 'X-Requested-With: curl' http://localhost:5556/api/v1/system/stat
 | `GET /channels?server=`, `POST /channels`; `PUT`, `DELETE /channels/{guid}` | `{serverGuid, name, messageAfterConnect}` to add |
 | `GET /bots?channel=` | the bots of a channel |
 | `GET /networks` | the networks XG knows: your [network files](networks.md) in use, and those that come with XG (`file` is `null`) |
-| `GET /packets?term=&bot=&size=&offline=&page=&pageSize=&sortKey=&sortDirection=` | search the known packets: `-word` leaves out, `**` stands for any text |
+| `GET /packets?term=&bot=&size=&offline=&page=&pageSize=&sortKey=&sortDirection=` | search the known packets: `-word` leaves out, `**` stands for a number of two digits, such as 01 |
 | `PUT /packets/{guid}` | `{enabled}`: start or cancel the download |
 | `GET /release?term=&season=&ep=` | search as Prowlarr does; it asks the search engines or the bots, and takes up to a minute |
 | `POST /release` | `{guid}`: download a result |
