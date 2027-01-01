@@ -18,7 +18,7 @@ You need Docker. The image runs on amd64 and arm64.
        image: ghcr.io/xdccgetarr/xdccgetarr:latest
        container_name: xdccgetarr
        restart: unless-stopped
-       user: "99:100"   # who runs XG and owns its files; not root
+       user: "1000:1000"   # your user and group: the command "id" shows them; not root
        logging:
          driver: json-file
          options: { max-size: "10m", max-file: "3" }
@@ -35,7 +35,7 @@ You need Docker. The image runs on amd64 and arm64.
 
    ```bash
    mkdir -p config downloads
-   sudo chown -R 99:100 config downloads
+   sudo chown -R 1000:1000 config downloads
    docker compose up -d
    ```
 
