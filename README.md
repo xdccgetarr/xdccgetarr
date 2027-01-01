@@ -18,6 +18,7 @@ You need Docker. The image runs on amd64 and arm64.
        image: ghcr.io/xdccgetarr/xdccgetarr:latest
        container_name: xdccgetarr
        restart: unless-stopped
+       user: "99:100"   # who runs XG and owns its files; not root
        logging:
          driver: json-file
          options: { max-size: "10m", max-file: "3" }
@@ -30,9 +31,7 @@ You need Docker. The image runs on amd64 and arm64.
          - ./downloads:/downloads
    ```
 
-2. Create the two folders, give them to XG's user (99:100) and start it.
-
-   To use another user, first add for example `user: "1000:1000"` to the compose file, under `xg:`, and write the same numbers in `chown`. XG never runs as root.
+2. Create the two folders, give them to the `user` of the file above, and start XG. If you changed that `user`, write your numbers in `chown` too.
 
    ```bash
    mkdir -p config downloads
