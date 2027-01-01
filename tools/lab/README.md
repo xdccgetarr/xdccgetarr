@@ -123,15 +123,14 @@ a full disk: a small tmpfs, which needs root or `sudo`.
 
 `tools/lab/check-api.py <build dir>` asks for every list of `/api/v1`, with each
 page, sorting, filter and mistake, on a store with names in many scripts, missing values, dates at
-the limits and thousands of packets. It also asks for the settings, and connects to the messages hub
-over WebSocket and long polling while an IRC server of its own lets bots come and go. The answers
-and the messages must be the recorded ones. The names of checks after the folder run only these.
+the limits and thousands of packets. It also asks for the settings, and for the lists while an IRC server
+of its own lets bots come and go. The answers must be the recorded ones. The names of checks after the folder run only these.
 
 `tools/lab/check-writes.py <build dir>` sends every request that changes something,
 right and wrong ones: networks, channels, packets, files, history, saved searches, API keys, settings,
 file handlers, connections, tasks, backups, restores and log files. A webhook on this host gets what XG sends. It also asks for many changes
 at once, cuts requests in the middle, and fills the disk of `xg.config` (as root). The
-answers, the hub's messages, the store and the settings at the end must be the recorded ones. The names of
+answers, the lists after each change, the store and the settings at the end must be the recorded ones. The names of
 checks after the folder run only these.
 
 `tools/lab/check.sh <build dir>` runs the whole Prowlarr/Sonarr path (search,
@@ -150,7 +149,7 @@ survive all of it.
 After each part it prints XG's memory and CPU.
 
 `tools/lab/soak.py <build dir> <hours> [<folder>]` is the long run: downloads that end well and
-badly, bots that come and go, dropped connections, searches, logins, hub connections and backups,
+badly, bots that come and go, dropped connections, searches, logins and backups,
 all the time. Once a minute it writes memory, open files, threads, the size of the store and the
 errors to `numbers.csv` in the folder. It fails when a job gets stuck or ends in the wrong way,
 when a request fails, or when a number only grows. It starts XG itself, so not as root. For the

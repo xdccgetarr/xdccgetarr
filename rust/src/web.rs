@@ -371,7 +371,7 @@ pub fn channel<'a>(server: &Server, channel: &'a Channel) -> ChannelResource<'a>
     }
 }
 
-pub fn bot<'a>(channel: &Channel, bot: &'a Bot) -> BotResource<'a> {
+fn bot<'a>(channel: &Channel, bot: &'a Bot) -> BotResource<'a> {
     BotResource {
         guid: bot.common.guid.to_string(),
         channel_guid: channel.common.guid.to_string(),

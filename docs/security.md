@@ -29,8 +29,7 @@ Then open XG from another device, and look at *XG sees this browser as* in Setti
 
 1. Add the proxy's network to **Trusted Networks**. Otherwise XG always asks for the login, and one wrong guesser locks everybody out.
 2. Pass the browser's host on. In nginx: `proxy_set_header Host $host;` and `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`.
-3. Allow WebSockets for `/signalr/messages`, for live updates.
-4. For an address with a path, such as `https://home.example/xg/`, set **URL Base** to `/xg` (click *Show Advanced* to see it), and add it to the address of XG in the *arr apps. The proxy must pass the path on unchanged.
+3. For an address with a path, such as `https://home.example/xg/`, set **URL Base** to `/xg` (click *Show Advanced* to see it), and add it to the address of XG in the *arr apps. The proxy must pass the path on unchanged.
 
 With `External`, make sure XG can be reached only through the proxy: it asks nobody for a password.
 

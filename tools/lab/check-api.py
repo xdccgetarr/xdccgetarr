@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """
-What /api/v1 answers to reads and what the messages hub sends.
+What /api/v1 answers to reads.
 
     tools/lab/check-api.py <build dir> [<other build dir>]
 
 The store has long names in many scripts, values that are not there, dates at the limits and thousands
-of packets. Each request says what status it must get, and the hub must send what /api/v1 then answers.
-All answers, and the messages after the events of an IRC server of this check, on 127.0.0.1, must be the
-recorded ones. With another build, an older one, both get the same requests at the same time.
+of packets. Each request says what status it must get. All answers, also those after the events of an IRC
+server of this check, on 127.0.0.1, must be the recorded ones. With another build, an older one, both get the same requests at the same time.
 """
 
 import base64
@@ -16,7 +15,6 @@ import contextlib
 import http.client
 import importlib.util
 import json
-import os
 import pathlib
 import re
 import shutil
@@ -24,7 +22,6 @@ import socket
 import sqlite3
 import sys
 import tempfile
-import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote
@@ -52,9 +49,8 @@ NAMES = [None, "", " ", "a", "A", "á", "Á", "ab", "a b", "a-b", "a_b", "#a", "
 DAY = 864_000_000_000
 # a whole minute: XG sorts by dates of less than all digits, and how they fall together must be the same each time
 NOW = store.UNIX_EPOCH + int(time.time()) // 60 * 600_000_000
-# more than one page holds, and than a client may be behind
+# more than one page holds
 MANY = 6000
-GUID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 
 
 def guid(n):
@@ -299,124 +295,51 @@ class Irc:
             client.close()
 
 
-class Client(threading.Thread):
-    """A client of the hub that keeps what it gets."""
-
-    def __init__(self, xg, polls):
-        super().__init__(daemon=True)
-        self.xg, self.polls = xg, polls
-        self.messages, self.ended = [], None
-        self.headers = {"Cookie": xg.ticket(), "X-Requested-With": "lab"}
-        status, body = self.ask("POST", "/signalr/messages/negotiate?negotiateVersion=1")
-        assert status == 200, status
-        self.path = "/signalr/messages?id=" + json.loads(body)["connectionToken"]
-        hello = '{"protocol":"json","version":1}\x1e'
-        if polls:
-            assert self.ask("GET", self.path) == (200, b""), "the first poll"
-            assert self.ask("POST", self.path, hello)[0] == 200
-        else:
-            self.socket = socket.create_connection(("127.0.0.1", xg.port), timeout=60)
-            head = {**self.headers, "Host": "xg", "Connection": "Upgrade", "Upgrade": "websocket", "Sec-WebSocket-Version": "13",
-                    "Sec-WebSocket-Key": base64.b64encode(os.urandom(16)).decode()}
-            self.socket.sendall(("GET %s HTTP/1.1\r\n%s\r\n" % (self.path, "".join("%s: %s\r\n" % item for item in head.items()))).encode())
-            self.file = self.socket.makefile("rb")
-            assert b" 101 " in self.file.readline(), "no WebSocket"
-            while self.file.readline() != b"\r\n":
-                pass
-            data = hello.encode()
-            # the mask is zeros: it changes nothing
-            self.socket.sendall(bytes([0x81, 0x80 | len(data)]) + bytes(4) + data)
-        self.start()
-
-    def ask(self, method, path, body=None):
-        connection = http.client.HTTPConnection("127.0.0.1", self.xg.port, timeout=100)
-        connection.request(method, path, body, self.headers)
-        response = connection.getresponse()
-        answer = response.status, response.read()
-        connection.close()
-        return answer
-
-    def run(self):
-        for text in self.received():
-            for message in filter(None, text.split("\x1e")):
-                message = json.loads(message)
-                if message.get("type") == 1:
-                    self.messages.append(message["arguments"][0])
-
-    def received(self):
-        with contextlib.suppress(OSError):
-            while self.polls:
-                status, body = self.ask("GET", self.path)
-                if status != 200:
-                    self.ended = status
-                    return
-                yield body.decode()
-            text = b""
-            while head := self.file.read(2):
-                size = head[1]
-                if size > 125:
-                    size = int.from_bytes(self.file.read(2 if size == 126 else 8), "big")
-                data = self.file.read(size)
-                if head[0] & 15 == 8:
-                    return
-                text += data
-                if head[0] & 128:
-                    yield text.decode()
-                    text = b""
-
-
-def quiet(clients):
-    """Until no client got anything for two seconds: updates of an object come a second apart."""
-    seen, since, end = None, time.monotonic(), time.monotonic() + 30
-    while time.monotonic() < min(since + 2, end):
-        now = [len(client.messages) for client in clients]
-        if now != seen:
-            seen, since = now, time.monotonic()
-        time.sleep(0.05)
-
-
-def hub():
-    """the hub's messages after the same events, over WebSocket and long polling"""
-    both = both_with("hub", STORE, network=True)
+def events():
+    """the lists after the events of an IRC server"""
+    both = both_with("events", STORE, network=True)
     with both:
         IRC.accept(len(both.all))
-        clients = [Client(xg, polls) for xg in both.all for polls in (False, True)]
-        lists = {"server": "/servers", "channel": "/channels", "bot": "/bots", "packet": "/packets?bot={guid}&pageSize=500"}
+
+        def lists(xg):
+            """The server of this check with all that is below it, as /api/v1 lists them."""
+            def get(path):
+                with contextlib.closing(http.client.HTTPConnection("127.0.0.1", xg.port, timeout=60)) as connection:
+                    connection.request("GET", "/api/v1" + path, headers={"Host": "xg", "Cookie": xg.ticket(), "X-Requested-With": "lab"})
+                    response = connection.getresponse()
+                    assert response.status == 200, "%s: %d" % (path, response.status)
+                    return json.loads(response.read())
+
+            servers = [server for server in get("/servers") if server["port"] == IRC.port]
+            channels = get("/channels?server=" + servers[0]["guid"])
+            bots = get("/bots?channel=" + channels[0]["guid"])
+            packets = [packet for bot in bots for packet in get("/packets?bot=%s&pageSize=500" % bot["guid"])["records"]]
+            return {"servers": servers, "channels": channels, "bots": bots, "packets": packets}
+
+        def quiet():
+            """The lists once they have been the same for two seconds."""
+            seen, since, end = None, time.monotonic(), time.monotonic() + 30
+            while time.monotonic() < min(since + 2, end):
+                now = both.each(lists)
+                if now != seen:
+                    seen, since = now, time.monotonic()
+                time.sleep(0.1)
+            return seen
+
+        before = both.each(lists)
 
         def event(what, action):
-            for client in clients:
-                client.messages.clear()
+            nonlocal before
             action()
-            quiet(clients)
-            told = []
-            for at, client in enumerate(clients):
-                last, added = {}, set()
-                # check-writes.py has the notifications
-                for message in (message for message in client.messages if message["name"] != "notification"):
-                    resource = message["body"]["resource"]
-                    last[message["name"], resource["name"]] = resource
-                    if message["body"]["action"] == "added":
-                        added.add((message["name"], resource["name"]))
-                # the last message of each object is its state
-                for kind in {kind for kind, _ in last}:
-                    known = json.loads(client.ask("GET", "/api/v1" + lists[kind])[1])
-                    for (_, name), resource in ((key, value) for key, value in last.items() if key[0] == kind):
-                        now = next(item for item in known if item["guid"] == resource["guid"])
-                        both.expect("%s: %s: the last message of %s" % (client.xg.build.name, what, name), steady(resource), steady(now))
-                told.append({"added": sorted(added), "last": sorted(
-                    (kind, name, steady(resource, True).replace(": %d," % IRC.port, ": {irc},")) for (kind, name), resource in last.items() if (kind, what) != ("server", "the join"))})
-            for at, client in enumerate(clients[1:], 1):
-                for kind in ("added", "last"):
-                    more, less = ([item for item in a[kind] if item not in b[kind]] for a, b in ((told[at], told[0]), (told[0], told[at])))
-                    both.expect("%s: %s: what is %s %s" % (client.xg.build.name, what, kind, "polled" if client.polls else "sent"), more, less)
-            assert told[0]["last"], what + ": nothing came"
-            both.same(what, told[0])
+            now = quiet()
+            for xg, old, new in zip(both.all, before, now):
+                assert new != old, "%s: %s: nothing changed" % (xg.build.name, what)
+            before = now
+            for kind in now[0]:
+                both.same("%s: %s" % (what, kind), *(steady(json.dumps(one[kind], ensure_ascii=False)) for one in now))
 
-        def steady(resource, without_ids=False):
-            text = json.dumps(resource)
-            if without_ids:
-                # these come with the next message of the bot
-                text = re.sub(r'"last(Message|MessageTime|Contact)": ("[^"]*"|null), ', "", re.sub(GUID, "{guid}", text))
+        def steady(text):
+            text = re.sub(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", "{guid}", text.replace(": %d," % IRC.port, ": {irc},"))
             return re.sub(r'"\d{4}-\d\d-\d\dT[\d:.]+Z"', '"{time}"', text)
 
         def welcome():
@@ -430,85 +353,9 @@ def hub():
         event("an offer of a new bot", lambda: IRC.say(":LAB-NEW!b@h PRIVMSG #lab :#1  5x [700M] Nëw.Show.S01E01.mkv"))
         event("offers of a bot that is known", lambda: IRC.say(*(":LAB-1!b@h PRIVMSG #lab :#%d  5x [70M] Show.S01E%02d.mkv" % (n, n) for n in range(2, 30))))
         event("the end of the connection", IRC.close)
-        for client in clients:
-            assert client.is_alive(), "%s: a client was closed" % client.xg.build.name
-            if client.polls:
-                both.expect(client.xg.build.name + ": the end of a poll", client.ask("DELETE", client.path)[0], 202)
-                client.join(20)
-                # 404 when it came just after the end of its connection
-                assert not client.is_alive() and client.ended in (204, 404), "%s: the last poll: %s" % (client.xg.build.name, client.ended)
-                both.expect(client.xg.build.name + ": a poll after it", client.ask("GET", client.path)[0], 404)
-            else:
-                client.socket.shutdown(socket.SHUT_RDWR)
 
 
-def hub_answers():
-    """what the hub answers to a client that does something else"""
-    with both_with("answers", EMPTY) as both:
-        path = "/signalr/messages"
-        for query in ("", "?negotiateVersion=0", "?negotiateVersion=2", "?negotiateVersion=x", "?negotiateVersion=", "?negotiateVersion=-1"):
-            texts = []
-            for answer in both.ask("POST", path + "/negotiate" + query, 200, same=False, body={}, Cookie=cookie):
-                body = re.sub(r'(?<="connection(?:Id|Token)":")'.replace("(?:Id|Token)", "Id") + r"[\w-]{22}|" + r'(?<="connectionToken":")[\w-]{22}', "{id}", answer.body.decode())
-                texts.append(body + answer.get("content-type"))
-            both.same("negotiate" + query, *texts)
-        for method, tail, status, text in (
-                ("GET", "", 400, "Connection ID required"), ("POST", "", 400, "Connection ID required"), ("DELETE", "", 400, "Connection ID required"),
-                ("GET", "?id=x", 404, "No Connection with that ID"), ("POST", "?id=x", 404, "No Connection with that ID"), ("DELETE", "?id=x", 404, "No Connection with that ID"),
-                ("PUT", "?id=x", 405, ""), ("GET", "/negotiate", 405, ""), ("GET", "/x", 404, "")):
-            answers = both.ask(method, path + tail, status, text, same=False, Cookie=cookie)
-            answers = [(answer.body, [header for header in answer.headers if header[0] not in ("date", "transfer-encoding", "content-length")]) for answer in answers]
-            both.same("%s %s" % (method, path + tail), *map(str, answers))
-        both.ask("POST", path + "/negotiate?negotiateVersion=1", 401, body={})
-        both.ask("POST", path + "/negotiate?negotiateVersion=1", 403, body={}, Cookie=cookie, Origin="http://elsewhere.example")
-        both.ask("GET", path, 401)
-        both.ask("GET", path, 403, Cookie=cookie, Origin="http://elsewhere.example")
-
-        hello = b'{"protocol":"json","version":1}\x1e'
-        cases = ([hello[:9], hello[9:]], [b'{"protocol":"xml","version":1}\x1e'], [b'{"protocol":"json","version":9}\x1e'], [b"garbage\x1e"], [b"{}\x1e"], [b'{"protocol":"JSON","version":1}\x1e'], [b'{"protocol":"JSON","version":2}\x1e'], [b'{"protocol":"JSON","version":3}\x1e'], [b'{"protocol":"XML","version":3}\x1e'],
-                     [hello, b'{"type":1,"invocationId":"2","target":"Foo"}\x1e'], [hello, b'{"type":1,"invocationId":2,"target":"Foo","arguments":[]}\x1e'],
-                     [hello, b'{"type":1,"invocationId":"2","arguments":[]}\x1e'], [hello, b'{"type":1,"invocationId":"2","target":"Foo","arguments":{}}\x1e'],
-                     [hello, b'{"type":4,"target":"Foo","arguments":[]}\x1e'], [hello, b'{"type":1,"invocationId":null,"target":"Foo","arguments":[]}\x1e'],
-                     [hello, b"garbage\x1e"], [hello, b'{"a":1}\x1e'], [hello, b"x" * 40000], [hello, b'{"type":7}\x1e'], [hello, b'{"type":99}\x1e'],
-                     [hello, b'{"type":6}\x1e{"type":1,"invocationId":"2","target":"Foo","arguments":[]}\x1e'],
-                     [hello, b'{"type":1,"target":"Foo","arguments":[]}\x1e'], [hello, b'{"type":4,"invocationId":"3","target":"Foo","arguments":[]}\x1e'])
-        with ThreadPoolExecutor(8) as pool:
-            heard = [list(pool.map(lambda said: polled(xg, said), cases)) for xg in both.all]
-        for said, first, last in zip(cases, heard[0], heard[-1]):
-            both.same("after %r" % [part[:80] for part in said], str(first), str(last))
-
-
-def polled(xg, said):
-    """What a client hears that says this, one request each, and polls three times."""
-    headers = {"Cookie": xg.ticket(), "X-Requested-With": "lab"}
-
-    def ask(method, path, body=None, wait=30):
-        with contextlib.closing(http.client.HTTPConnection("127.0.0.1", xg.port, timeout=wait)) as connection:
-            connection.request(method, path, body, headers)
-            response = connection.getresponse()
-            head = sorted((name.lower(), value) for name, value in response.getheaders() if name.lower() not in ("date", "transfer-encoding", "content-length"))
-            return response.status, response.read().decode(), head
-
-    path = "/signalr/messages?id=" + json.loads(ask("POST", "/signalr/messages/negotiate?negotiateVersion=1")[1])["connectionToken"]
-    heard = [ask("GET", path)]
-    for part in said:
-        heard.append(ask("POST", path, part)[:2])
-        time.sleep(0.2)
-    # what is there comes in one answer, or in more
-    text = ""
-    for _ in range(3):
-        try:
-            status, more, head = ask("GET", path, wait=1)
-        except TimeoutError:
-            break
-        text += more
-        if status != 200:
-            heard.append((status, head))
-            break
-    return heard + [text, ask("DELETE", path)[:2]]
-
-
-CHECKS = [reads, configurations, hub, hub_answers]
+CHECKS = [reads, configurations, events]
 
 
 def main():

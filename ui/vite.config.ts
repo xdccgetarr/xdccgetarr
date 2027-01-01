@@ -31,7 +31,6 @@ export default defineConfig({
     // `npm run dev` against a running XG: XG_URL=http://host:5556
     proxy: {
       '/api': process.env.XG_URL ?? 'http://localhost:5556',
-      '/signalr': process.env.XG_URL ?? 'http://localhost:5556',
     },
   },
   test: {

@@ -36,7 +36,6 @@ GUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 MARKS = [
     (re.compile(r"(?m)^date: .*"), "date: {now}"),
     (re.compile(r'(?<="uptimeSeconds":)\d+|(?<="lastDuration":)[\d.]+|(?<="ended":"{time}","duration":)[\d.]+'), "{seconds}"),
-    (re.compile(r'(?<="connectionId":")[\w-]{22}(?=")|(?<="connectionToken":")[\w-]{22}(?=")'), "{connection}"),
     (re.compile(r'(?<="version":")[^"]*(?=","startTime":)'), "{version}"),
     (re.compile(r'(?<="databaseVersion":)"[^"]*"'), "{version}"),
     (re.compile(r'(?<="freeSpace":)\d+|(?<="totalSpace":)\d+'), "{bytes}"),

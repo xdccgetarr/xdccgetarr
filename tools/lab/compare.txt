@@ -43,4 +43,3 @@ GET /api/v1/health
 GET /api/v1/diskspace
 GET /api/v1/log/file
 GET /api/v1/log/file/none.txt
-POST /signalr/messages/negotiate?negotiateVersion=1

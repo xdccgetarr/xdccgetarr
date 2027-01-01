@@ -564,7 +564,7 @@ pub enum Key {
 }
 
 impl Key {
-    /// Where the object is once another one is gone: none when it went too.
+    /// Where the object is once another one, no bot or packet, is gone: none when it went too.
     pub fn without(self, gone: Key) -> Option<Key> {
         use Key::*;
         let moved = |at: usize, gone: usize| (at != gone).then(|| at - usize::from(at > gone));
@@ -576,8 +576,6 @@ impl Key {
             (Channel(s, c), Channel(of, gone)) if s == of => Channel(s, moved(c, gone)?),
             (Bot(s, c, b), Channel(of, gone)) if s == of => Bot(s, moved(c, gone)?, b),
             (Packet(s, c, b, p), Channel(of, gone)) if s == of => Packet(s, moved(c, gone)?, b, p),
-            (Bot(s, c, b), Bot(of, at, gone)) if (s, c) == (of, at) => Bot(s, c, moved(b, gone)?),
-            (Packet(s, c, b, p), Bot(of, at, gone)) if (s, c) == (of, at) => Packet(s, c, moved(b, gone)?, p),
             (File(f), File(gone)) => File(moved(f, gone)?),
             (Search(s), Search(gone)) => Search(moved(s, gone)?),
             (ApiKey(k), ApiKey(gone)) => ApiKey(moved(k, gone)?),
@@ -622,8 +620,6 @@ pub struct Model {
     pub api_keys: Vec<ApiKey>,
     /// of the *arr apps, in a file of their own
     pub jobs: Jobs,
-    /// what happened since the hub last looked, in this order; true for a new object
-    pub changed: Vec<(Key, bool)>,
     /// what the store does not have yet; true for a new object
     pub unsaved: BTreeMap<Key, bool>,
     /// the table and the GUID of what the store still has
@@ -642,8 +638,6 @@ pub struct Model {
     pub new_grabs: Vec<Grab>,
     /// how many times a packet was indexed
     pub indexings: u64,
-    /// what went since the hub last looked, in this order and without packets
-    pub gone: Vec<(Key, Uuid)>,
     // what follows is not stored
     pub space: Space,
     /// the memory of the packets that nobody asked for and of the bots without another one. Only what comes is added: `make_room()`
@@ -666,13 +660,11 @@ impl Model {
     }
 
     pub fn touch(&mut self, key: Key) {
-        self.changed.push((key, false));
         self.unsaved.entry(key).or_insert(false);
         self.index(key, false);
     }
 
     pub fn added(&mut self, key: Key) {
-        self.changed.push((key, true));
         self.unsaved.insert(key, true);
         self.index(key, true);
     }
@@ -772,12 +764,10 @@ impl Model {
             Key::Bot(..) | Key::Packet(..) => unreachable!("they go with their channel"),
         };
         let left = |(of, added): (Key, bool)| Some((of.without(key)?, added));
-        self.changed = std::mem::take(&mut self.changed).into_iter().filter_map(left).collect();
         for keys in [&mut self.unsaved, &mut self.saving] {
             *keys = std::mem::take(keys).into_iter().filter_map(left).collect();
         }
         self.removed.push((table, guid));
-        self.gone.push((key, guid));
         self.moved = true;
         if let Key::Channel(s, _) = key {
             self.touch(Key::Server(s));
@@ -796,7 +786,6 @@ impl Model {
         let left = packets.len();
         let is_there =
             |key: &Key| !matches!(*key, Key::Packet(ks, kc, kb, p) if (ks, kc, kb) == (s, c, b) && p >= left);
-        self.changed.retain(|(key, _)| is_there(key));
         self.unsaved.retain(|key, _| is_there(key));
         self.saving.retain(|key, _| is_there(key));
         for p in place..left {
@@ -1026,7 +1015,7 @@ impl Model {
     }
 
     /// Removes bots or packets, while no batch of the store is written. What is left of them gets its new
-    /// place in what changed.
+    /// place in `unsaved`.
     fn remove_all(&mut self, table: &'static str, guids: &HashSet<Uuid>) {
         if guids.is_empty() {
             return;
@@ -1035,37 +1024,20 @@ impl Model {
             let moves = matches!(key, Key::Bot(..) | Key::Packet(..));
             (key, added, moves.then(|| self.guid(key)))
         };
-        let changed: Vec<_> = self.changed.iter().map(|&(key, added)| noted(key, added)).collect();
         let unsaved: Vec<_> = self.unsaved.iter().map(|(&key, &added)| noted(key, added)).collect();
-        let mut others = Vec::new();
-        for (s, server) in self.servers.iter_mut().enumerate() {
-            for (c, channel) in server.channels.iter_mut().enumerate() {
-                let count = channel.bots.len();
-                // the last one first: the places of the others stay right
-                let gone = channel.bots.iter().enumerate().rev();
-                let gone = gone.map(|(b, bot)| (Key::Bot(s, c, b), bot.common.guid));
-                self.gone.extend(gone.filter(|(_, guid)| guids.contains(guid)));
-                channel.bots.retain(|bot| !guids.contains(&bot.common.guid));
-                if channel.bots.len() < count {
-                    others.push((Key::Channel(s, c), false));
-                }
-                for (b, bot) in channel.bots.iter_mut().enumerate() {
-                    let count = bot.packets.len();
-                    bot.packets.retain(|p| !guids.contains(&p.common.guid));
-                    if bot.packets.len() < count {
-                        others.push((Key::Bot(s, c, b), false));
-                    }
-                }
+        for channel in self.servers.iter_mut().flat_map(|server| &mut server.channels) {
+            channel.bots.retain(|bot| !guids.contains(&bot.common.guid));
+            for bot in &mut channel.bots {
+                bot.packets.retain(|packet| !guids.contains(&packet.common.guid));
             }
         }
-        let wanted: HashSet<Uuid> = changed.iter().chain(&unsaved).filter_map(|noted| noted.2).collect();
+        let wanted: HashSet<Uuid> = unsaved.iter().filter_map(|noted| noted.2).collect();
         let places = self.keys().into_iter().map(|key| (self.guid(key), key));
         let places: HashMap<Uuid, Key> = places.filter(|(guid, _)| wanted.contains(guid)).collect();
         let now = |(key, added, guid): (Key, bool, Option<Uuid>)| match guid {
             Some(guid) => places.get(&guid).map(|&key| (key, added)),
             None => Some((key, added)),
         };
-        self.changed = changed.into_iter().filter_map(now).chain(others).collect();
         self.unsaved = unsaved.into_iter().filter_map(now).collect();
         self.removed.extend(guids.iter().map(|guid| (table, *guid)));
     }
@@ -1199,10 +1171,6 @@ pub(crate) mod tests {
             (Bot(1, 3, 3), Channel(1, 2), Some(Bot(1, 2, 3))),
             (Channel(0, 3), Channel(1, 2), Some(Channel(0, 3))),
             (Server(1), Channel(1, 2), Some(Server(1))),
-            (Bot(1, 2, 3), Bot(1, 2, 0), Some(Bot(1, 2, 2))),
-            (Bot(1, 1, 3), Bot(1, 2, 0), Some(Bot(1, 1, 3))),
-            (Packet(1, 2, 3, 4), Bot(1, 2, 0), Some(Packet(1, 2, 2, 4))),
-            (Packet(1, 2, 3, 4), Bot(1, 2, 3), None),
             (File(1), Search(0), Some(File(1))),
             (File(1), File(0), Some(File(0))),
             (ApiKey(1), ApiKey(1), None),
@@ -1307,17 +1275,11 @@ pub(crate) mod tests {
             left(&model),
             [("online", vec![3]), ("busy", vec![4]), ("just left", vec![5])]
         );
-        // what changed has its new place, and nothing is said of what is gone
+        // what changed has its new place, and nothing is written of what is gone
         let packet = (Key::Packet(0, 0, 2, 0), true);
         let bot = |b| (Key::Bot(0, 0, b), false);
         let unsaved: Vec<_> = model.unsaved.iter().map(|(key, added)| (*key, *added)).collect();
         assert_eq!(unsaved, [(Key::Server(0), false), bot(2), packet]);
-        let channel = |c| (Key::Channel(0, c), false);
-        assert_eq!(
-            model.changed,
-            [packet, bot(2), (Key::Server(0), false), channel(0), channel(1)]
-        );
-        assert!(model.gone.len() == 3 && model.gone.contains(&(Key::Bot(0, 0, 0), gone)));
         assert!(model.removed.len() == 3 && model.removed.contains(&("bot", gone)));
 
         // XG is in no channel: it can not know who is there

@@ -257,8 +257,9 @@ def pages_and_files():
         xg.ask("HEAD", "/assets/app.js", 200)
         xg.ask("GET", "//assets//app.js", 200)
         for path in ("/assets/no.js /assets/../index.html /assets/%2e%2e/index.html /..%2fxg.js /x.y /api /api/x "
-                     "/sabnzbd /newznab /newznab/x /sabnzbd/api/x /assets/app.js. //example.org/x").split():
+                     "/sabnzbd /newznab /newznab/x /sabnzbd/api/x /signalr /signalr/messages /assets/app.js. //example.org/x").split():
             xg.ask("GET", path, 404)
+        xg.ask("POST", "/signalr/messages/negotiate", 404)
         tag, date = file.get("etag"), file.get("last-modified")
         xg.expect("Last-Modified", date, "Tue, 14 Nov 2023 22:13:20 GMT")
         for status, headers in ((304, {"If-None-Match": tag}), (200, {"If-None-Match": '"x"'}), (200, {"If-None-Match": '"x"', "If-Modified-Since": date}),
@@ -285,7 +286,6 @@ def host_options():
         xg.ask("GET", "/xg/api/v1/servers", 401)
         xg.ask("GET", "/xg/api/v1/nonexistent", 404)
         xg.ask("GET", "/xg/newznab/api?t=caps", 200, 'code="100"')
-        xg.ask("POST", "/xg/signalr/messages/negotiate?negotiateVersion=1", 401)
         xg.ask("GET", "/xg/v2/networks?x=1", 302, "'/xg/networks?x=1'")
         xg.ask("GET", "/", 302, "'/xg/'")
         xg.ask("HEAD", "/", 302, "'/xg/'")
@@ -368,15 +368,6 @@ def login_and_logout():
         xg.ask("GET", "/api/v1/servers", 200, Cookie=["xg.password=x", cookie])
         xg.ask("GET", "/api/v1/servers", 401, Cookie=[cookie, "xg.password=x"])
 
-        # the hub: the same login, and the interface's own origin only
-        negotiate = "/signalr/messages/negotiate?negotiateVersion=1"
-        xg.ask("POST", negotiate, 401)
-        xg.ask("POST", negotiate, 200, Cookie=cookie, same=False)
-        for status, origin in ((200, "http://xg"), (200, "https://XG"), (200, "http://xg:80"), (403, "http://xg:81"), (403, "http://evil"), (403, "null"), (403, "https://a.xg"), (200, "")):
-            xg.ask("POST", negotiate, status, Cookie=cookie, Origin=origin, same=False)
-        xg.ask("GET", "/signalr/x", 404, Cookie=cookie)
-        xg.ask("GET", "/signalr/x", 401)
-
         xg.ask("POST", "/api/v1/logout", 204, "Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT", Cookie=cookie, client="198.51.100.7")
         # a copy of the cookie is worth nothing; the other login stays
         xg.ask("GET", "/api/v1/servers", 401, Cookie=cookie)
@@ -386,31 +377,6 @@ def login_and_logout():
         xg.logged("Auth-Logout ip 198.51.100.7 username 'xdccgetarr'")
         xg.restart()
         xg.ask("GET", "/api/v1/servers", 200, Cookie=kept)
-
-
-def hub_after_a_logout():
-    """An open connection ends with its login."""
-    with Both("hub") as xg:
-        cookie = xg.login()
-
-        def use(one):
-            with socket.create_connection(("127.0.0.1", one.port), timeout=20) as client:
-                client.sendall(("GET /signalr/messages HTTP/1.1\r\nHost: xg\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\n"
-                                "Sec-WebSocket-Key: AAAAAAAAAAAAAAAAAAAAAA==\r\nCookie: %s\r\n\r\n" % cookie(one)).encode())
-                received = client.recv(4096)
-                assert received.startswith(b"HTTP/1.1 101"), received
-                hello = b'{"protocol":"json","version":1}\x1e'
-                # masked with zeros
-                client.sendall(bytes([0x81, 0x80 | len(hello), 0, 0, 0, 0]) + hello)
-                # the answer and the first sign of life, at the latest 15 seconds before the next one
-                while b'"type":6' not in received:
-                    received += client.recv(4096)
-                logout = "POST /api/v1/logout HTTP/1.1\r\nHost: xg\r\nConnection: close\r\nX-Requested-With: x\r\nCookie: %s\r\n\r\n" % cookie(one)
-                xg.expect("the logout", one.raw(logout.encode()).status, 204)
-                # a TimeoutError when it stays open
-                while client.recv(4096):
-                    pass
-        xg.each(use)
 
 
 def tickets():
@@ -470,7 +436,7 @@ def lockout():
             xg.login(401, "wrong %d" % index, contains='{"message":"Incorrect Username or Password"}', client="203.0.113.1")
             assert time.monotonic() - began > 0.9, "a wrong password was answered at once"
         xg.login(401, "wrong", contains='{"message":"Too many failed sign in attempts. Please try again in {time}.","lockoutUntil":{until}}', client="203.0.113.1")
-        # the right one too; not another address, and not the hub or the pages
+        # the right one too; not another address, and not the pages
         xg.login(401, contains="Too many failed", client="203.0.113.1")
         xg.login(client="203.0.113.2")
         xg.ask("GET", "/api/v1/auth", 200, client="203.0.113.1")
@@ -524,8 +490,6 @@ def proxies():
             xg.ask("GET", "/api/v1/servers", expected, X_Forwarded_For=client)
         xg.ask("GET", "/api/v1/servers", 403, X_Requested_With=None)
         xg.ask("GET", "/api/v1/auth", 200, '"loginRequired":false,"passwordIsDefault":true')
-        xg.ask("POST", "/signalr/messages/negotiate?negotiateVersion=1", 200, same=False)
-        xg.ask("POST", "/signalr/messages/negotiate?negotiateVersion=1", 401, client="203.0.113.5")
         xg.ask("GET", "/newznab/api?t=search&q=x", 200, 'code="100"')
         # as in Sonarr: only the Allowed Hosts stop a page that points its own name here
         xg.ask("GET", "/api/v1/servers", 200, host="evil.example")
@@ -578,7 +542,6 @@ def basic_login():
         xg.ask("GET", "/api/v1/servers", 200, Authorization=basic())
         xg.ask("GET", "/api/v1/servers", 403, Authorization=basic(), X_Requested_With=None)
         xg.ask("GET", "/api/v1/auth", 200, '{"loggedIn":true,"authenticationMethod":"basic","loginRequired":false', Authorization=basic())
-        xg.ask("POST", "/signalr/messages/negotiate?negotiateVersion=1", 200, Authorization=basic(), same=False)
         # none of Basic is no guess
         for header in ("Bearer x", "Basic", "Basic x", "Basic " + base64.b64encode(b"no colon").decode(), "Basic !!!!", "x"):
             xg.ask("GET", "/", 401, Authorization=header, client="203.0.113.1")
@@ -924,7 +887,7 @@ def crowd(address, count, request):
         thread.join()
 
 
-CHECKS = [pages_and_files, host_options, addresses, login_and_logout, hub_after_a_logout, tickets, lockout, proxies, allowed_hosts, basic_login, password_and_username,
+CHECKS = [pages_and_files, host_options, addresses, login_and_logout, tickets, lockout, proxies, allowed_hosts, basic_login, password_and_username,
           stored_password, reset, api_keys, limits, crowds]
 
 

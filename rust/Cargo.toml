@@ -15,7 +15,7 @@ path = "src/lab.rs"
 [dependencies]
 aho-corasick = "1"
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
-axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio", "ws"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
 base64 = "0.22"
 fancy-regex = { version = "0.22", default-features = false, features = ["perf", "std", "unicode"] }
 httpdate = "1"

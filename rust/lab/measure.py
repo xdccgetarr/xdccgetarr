@@ -7,15 +7,14 @@ each time, memory from /proc/<pid>/status and smaps_rollup.
 
 It makes a copy of the store, whose servers become this host's (one plain and one TLS connection,
 two more through 127.0.0.2 and 127.0.0.3), starts tools/lab/fakeirc.py, then the image with
---network host, waits (idle), then works through reads of /api/v1 and holds one client of the
-messages hub (used). With --crowd it joins 5 more channels on each connection, 20 in all, with N
+--network host, waits (idle), then works through reads of /api/v1 while three connections break and
+come back (used). With --crowd it joins 5 more channels on each connection, 20 in all, with N
 users in each. One line of JSON at the end. Needs Docker, openssl and root (to read the
 container's /proc). Nothing leaves this host.
 """
 
 import argparse
 import asyncio
-import base64
 import json
 import os
 import pathlib
@@ -116,56 +115,6 @@ def get(path, timeout=10):
         return response.read()
 
 
-class Hub:
-    """A client of the messages hub over a WebSocket: SignalR's JSON protocol."""
-
-    def __init__(self):
-        self.messages = {}
-
-    async def run(self):
-        request = urllib.request.Request(URL + "/signalr/messages/negotiate?negotiateVersion=1", b"", method="POST")
-        answer = json.loads(await asyncio.to_thread(lambda: urllib.request.urlopen(request, timeout=10).read()))
-        assert "WebSockets" in [t["transport"] for t in answer["availableTransports"]]
-        reader, writer = await asyncio.open_connection("127.0.0.1", PORT)
-        writer.write(("GET /signalr/messages?id=%s HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nUpgrade: websocket\r\n"
-                      "Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: %s\r\n\r\n"
-                      % (answer["connectionToken"], PORT, base64.b64encode(os.urandom(16)).decode())).encode())
-        assert b" 101 " in (await reader.readuntil(b"\r\n\r\n")).split(b"\r\n")[0] + b" "
-        self.send(writer, '{"protocol":"json","version":1}')
-        asyncio.ensure_future(self.ping(writer))
-        first, text = True, b""
-        while True:
-            head = await reader.readexactly(2)
-            length = head[1] & 127
-            if length > 125:
-                length = int.from_bytes(await reader.readexactly(2 if length == 126 else 8), "big")
-            data = await reader.readexactly(length)
-            # a text or the next fragment of one: a message ends with its separator, not with a frame
-            if head[0] & 15 > 1:
-                continue
-            *frames, text = (text + data).split(b"\x1e")
-            for frame in frames:
-                frame = json.loads(frame)
-                if first:
-                    assert frame == {}, frame
-                    first = False
-                elif frame["type"] == 1:
-                    assert frame["target"] == "receiveMessage"
-                    message = frame["arguments"][0]
-                    name = message["name"] + " " + message["body"]["action"]
-                    self.messages[name] = self.messages.get(name, 0) + 1
-
-    @staticmethod
-    def send(writer, text):
-        data, mask = (text + "\x1e").encode(), os.urandom(4)
-        writer.write(bytes([0x81, 0x80 | len(data)]) + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
-
-    async def ping(self, writer):
-        while True:
-            await asyncio.sleep(10)
-            self.send(writer, '{"type":6}')
-
-
 def docker(*arguments):
     return subprocess.run(["docker", *arguments], check=True, capture_output=True, text=True).stdout.strip()
 
@@ -204,11 +153,9 @@ async def measure(options, folder):
         assert users >= len(HOSTS) * CROWDED * options.crowd, "%d users" % users
         result.update(users=users, idle=memory(pid))
 
-        hub = Hub()
-        client = asyncio.ensure_future(hub.run())
         bots = json.loads(await asyncio.to_thread(get, "/api/v1/bots"))
         biggest = max(bots, key=lambda bot: bot["packetCount"])["guid"]
-        # every relayed connection breaks once: the live updates of three servers, their channels and bots
+        # every relayed connection breaks once: three servers, their channels and bots go offline and come back
         for writer in open_relays:
             writer.close()
         paths = ["/api/v1/servers", "/api/v1/channels", "/api/v1/bots", "/api/v1/packets?bot=%s&pageSize=500" % biggest,
@@ -220,13 +167,14 @@ async def measure(options, folder):
                 await asyncio.to_thread(get, path)
                 slowest = max(slowest, time.monotonic() - asked)
                 requests += 1
-            assert not client.done() or client.result()
             await asyncio.sleep(0.2)
         result["used"] = memory(pid)
-        assert hub.messages.get("server updated", 0) >= 3, hub.messages
-        result.update(requests=requests, slowest_ms=round(slowest * 1000), hub=hub.messages,
+        events = json.loads(await asyncio.to_thread(get, "/api/v1/notifications?level=info&pageSize=500"))["records"]
+        connects = [event["objectName1"] for event in events if event["type"] == "serverConnected"]
+        again = sorted(name for name in set(connects) if connects.count(name) > 1)
+        assert len(again) >= 3, "connected: %s" % connects
+        result.update(requests=requests, slowest_ms=round(slowest * 1000), reconnected=again,
                       docker_stats=docker("stats", "--no-stream", "--format", "{{.MemUsage}}", NAME).split(" / ")[0])
-        client.cancel()
         stopping = time.monotonic()
         docker("stop", "-t", "30", NAME)
         result["stop_s"] = round(time.monotonic() - stopping, 2)

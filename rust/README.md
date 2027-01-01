@@ -59,7 +59,6 @@ XG is one binary: the IRC connections and downloads, the web server with its API
 | `src/arr_jobs.rs` | the jobs of the \*arr apps: which bot each waits for, how it ends |
 | `src/arr_jobs/file.rs`, `folders.rs` | `arr-jobs.json`; where the file of a job goes, and what of it may be deleted |
 | `src/config.rs` | the settings, the status and the free space of `/api/v1` |
-| `src/hub.rs` | the messages hub over WebSocket and long polling, how often each object is sent |
 | `src/lab.rs` | the start for `tools/lab` |
 
 ## Build and test

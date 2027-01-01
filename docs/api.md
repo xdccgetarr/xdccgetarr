@@ -81,7 +81,3 @@ curl -b jar -H 'X-Requested-With: curl' http://localhost:5556/api/v1/system/stat
 | `GET /system/backup/{id}/file` **P** | the zip; password in the header `X-XG-Password`, percent-encoded |
 | `POST /system/backup/restore/{id}` **P** | `{password}`; XG then stops |
 | `POST /system/backup/restore/upload` **P** | the zip as the body, password in `X-XG-Password` |
-
-## Live updates
-
-The SignalR hub `/signalr/messages` sends `receiveMessage({name, body: {action, resource}})`: `name` is `server`, `channel`, `bot`, `packet`, `file`, `search`, `apikey` or `notification`, `action` is `added`, `updated` or `deleted`. It needs the same login.

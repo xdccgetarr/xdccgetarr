@@ -21,7 +21,7 @@ trap '"$LAB/stop.sh" "$STATE"' EXIT
 
 fail() {
 	echo "FAIL $*"
-	grep -E "IrcConnection|XdccClient|Plugin|SmartIrc4net" "$STATE/xg.log" | grep -v SignalR | tail -30 || true
+	grep -E "IrcConnection|XdccClient|Plugin|SmartIrc4net" "$STATE/xg.log" | tail -30 || true
 	grep -E '"event": "(irc_dropped|user_)' "$STATE/irc.log" | tail -10 || true
 	exit 1
 }

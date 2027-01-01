@@ -12,7 +12,6 @@ pub mod downloads;
 pub mod environment;
 mod events;
 pub mod health;
-mod hub;
 pub mod irc;
 mod jobs;
 pub mod lock;
@@ -52,7 +51,6 @@ use connect::Connect;
 use downloads::passive::Passive;
 use environment::{Categories, PassiveDcc, variable};
 use events::Events;
-use hub::Hub;
 use lock::Lock;
 use log::{Level, log};
 use login::Login;
@@ -76,7 +74,6 @@ const CLEAN_UP: Duration = Duration::from_secs(5);
 /// taken on the thread of the web server, and always before that of the model.
 pub struct App {
     pub model: Mutex<Model>,
-    hub: Hub,
     connect: Arc<Connect>,
     events: Events,
     pub irc: irc::Irc,
@@ -104,7 +101,6 @@ impl App {
         }
         App {
             model: Mutex::new(model),
-            hub: Hub::new(),
             connect: Connect::new(&settings).into(),
             events: Events::default(),
             irc: irc::Irc::new(&settings),
@@ -521,7 +517,6 @@ where
         true => serve(app.clone(), categories, passive_dcc),
         false => None,
     };
-    let news = tokio::spawn(hub::run(app.clone()));
     let messages = tokio::spawn(connect::run(app.clone()));
 
     let reason = tokio::select! {
@@ -536,9 +531,7 @@ where
     app.networks.stop();
     // the last requests, the last batch, then the store closes
     let stop = async {
-        news.abort();
         messages.abort();
-        app.hub.stop();
         if let Some(server) = server {
             server.stop().await;
         }

@@ -39,7 +39,7 @@ def lab(name):
     return module
 
 
-web, store, api = lab("check-web"), lab("check-store"), lab("check-api")
+web, store = lab("check-web"), lab("check-store")
 web.LINE = re.compile(r"(?m)^[\d: -]{19} ((?:INFO |WARN |ERROR|FATAL) (?:ApiV1Module|ConnectService|FileActions|FileSystem|CategoryFolders|PassiveDcc|SecuritySettings): (?!DetectAddress).*)$")
 PASSWORD = web.PASSWORD
 # the login's settings change only with one that is not the default
@@ -265,28 +265,33 @@ def objects():
         both.ask("DELETE", "/api/v1/history", 403, X_Requested_With=None, Cookie=lambda xg: xg.cookie)
 
 
-def hub():
-    """what the messages hub says of each change"""
-    with Writes("hub") as both:
-        clients = [api.Client(xg, False) for xg in both.all]
+def lists():
+    """what the lists say after each change"""
+    with Writes("lists") as both:
+        def read(xg):
+            found = {}
+            for kind in ("servers", "channels", "bots", "packets", "files", "searches", "apikeys"):
+                path = "/api/v1/" + kind + ("?offline=true&pageSize=500" if kind == "packets" else "")
+                answer = xg.raw(("GET %s HTTP/1.1\r\nHost: xg\r\nConnection: close\r\nX-Requested-With: lab\r\nCookie: %s\r\n\r\n" % (path, xg.cookie)).encode())
+                assert answer.status == 200, "%s: %s" % (path, answer)
+                items = json.loads(answer.body)
+                for item in items["records"] if kind == "packets" else items:
+                    found[kind, item.get("guid") or item["id"]] = item
+            return found
+
+        before = both.each(read)
 
         def told(method, path, status, body=None):
-            for client in clients:
-                client.messages.clear()
-            answer = both.write(method, path, status, body=body)
-            api.quiet(clients)
-            sides = []
-            for xg, client in zip(both.all, clients):
-                last = {}
-                for message in client.messages:
-                    resource = message["body"]["resource"]
-                    key = message["name"], resource.get("guid") or resource["id"]
-                    last[key] = last.get(key, ("",))[0] or message["body"]["action"], resource
-                # the first action and the last state of each object
-                sides.append(sorted(both.neutral(xg, json.dumps([name, *what], sort_keys=True, ensure_ascii=False, separators=(",", ":"))) for (name, _), what in last.items()))
-            both.same("the hub after %s %s" % (method, path), *("\n".join(side) for side in sides))
-            assert sides[0], "%s %s: nothing came" % (method, path)
-            return answer
+            nonlocal before
+            both.write(method, path, status, body=body)
+            now, sides = both.each(read), []
+            for xg, old, new in zip(both.all, before, now):
+                changes = [(kind, "deleted", {"id": name}) for kind, name in old if (kind, name) not in new]
+                changes += [(key[0], "updated" if key in old else "added", item) for key, item in new.items() if old.get(key) != item]
+                sides.append(sorted(both.neutral(xg, json.dumps(change, sort_keys=True, ensure_ascii=False, separators=(",", ":"))) for change in changes))
+            before = now
+            both.same("the lists after %s %s" % (method, path), *("\n".join(side) for side in sides))
+            assert sides[0], "%s %s: nothing changed" % (method, path)
 
         told("PUT", "/channels/" + CHANNEL, 200, {"enabled": False, "askForVersion": True})
         told("POST", "/channels", 201, {"serverGuid": SERVER, "name": "new"})
@@ -299,8 +304,6 @@ def hub():
         told("DELETE", "/files/" + FILE, 204)
         told("DELETE", "/channels/" + CHANNEL, 204)
         told("DELETE", "/servers/" + SERVER, 204)
-        for client in clients:
-            client.socket.shutdown(socket.SHUT_RDWR)
 
 
 CONFIG_WRONG = [
@@ -948,7 +951,7 @@ def full_disk():
             subprocess.run(["umount", "-l", folder], check=True)
 
 
-CHECKS = [objects, hub, settings, connections, network, system, variables, at_once, slow_disk, slow_webhook, full_disk]
+CHECKS = [objects, lists, settings, connections, network, system, variables, at_once, slow_disk, slow_webhook, full_disk]
 
 
 def main():

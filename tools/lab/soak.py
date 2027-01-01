@@ -7,8 +7,7 @@ The long run: keeps XG busy with the lab's fake network and watches what only gr
 All the time: one client for each bot grabs, waits for the end, checks the file and removes it, as the *arr
 apps do. The bots send, cut, refuse, are late, silent, passive or send nonsense, and two leave and come back
 with new names. The server drops XG every three minutes. Others search, read feeds and lists, log in, also
-with a wrong password, and connect to the messages hub over WebSocket and long polling, some without a
-goodbye. A backup is made every ten minutes.
+with a wrong password. A backup is made every ten minutes.
 
 Once a minute it writes memory, open files, threads, the size of the store and of the logs, and the errors to
 numbers.csv. It fails when XG ends, a job gets stuck or ends otherwise than its bot promises, a file differs,
@@ -20,7 +19,6 @@ For numbers like those of the image, build with CARGO_BUILD_TARGET=x86_64-unknow
 """
 
 import csv
-import importlib.util
 import itertools
 import json
 import os
@@ -28,7 +26,6 @@ import pathlib
 import random
 import re
 import signal
-import socket
 import statistics
 import subprocess
 import sys
@@ -36,7 +33,6 @@ import tempfile
 import threading
 import time
 import traceback
-import types
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -56,10 +52,6 @@ KEPT_BACKUPS = 3
 SLACK = {"rss": 3, "files": 10, "threads": 2, "parts": 10}
 # what the store may grow by: at once, for a download in the history, and for the statistics of an hour
 BYTES_AT_ONCE, BYTES_PER_JOB, BYTES_PER_HOUR = 256 << 10, 2048, 64 << 10
-
-spec = importlib.util.spec_from_file_location("api", pathlib.Path(torture.LAB) / "check-api.py")
-api = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(api)
 
 
 def bots():
@@ -92,7 +84,9 @@ class Soak:
         self.running = True
         self.xg = None
         self.problems = []
-        self.counts = dict.fromkeys(("jobs", "completed", "failed", "requests", "logins", "hub", "messages", "backups"), 0)
+        self.counts = dict.fromkeys(("jobs", "completed", "failed", "requests", "logins", "changes", "backups"), 0)
+        # which bots were online at the last look
+        self.online = None
         self.lock = threading.Lock()
         # when the last job of each bot ended
         self.ended = {}
@@ -203,7 +197,11 @@ class Soak:
                      "/api/v1/packets?term=%s&offline=true&pageSize=100" % random.choice(("soak+good", "s01e0", "720p+-cut", "nothing+here")),
                      "/api/v1/bots", "/api/v1/channels", "/api/v1/files", "/api/v1/history?pageSize=50", "/api/v1/stats", "/api/v1/health",
                      "/api/v1/system/task", "/api/v1/log/file/xg.txt"):
-            self.ask(path, headers={"X-Requested-With": "lab"})
+            body = self.ask(path, headers={"X-Requested-With": "lab"})
+            if path == "/api/v1/bots":
+                online = {bot["name"] for bot in json.loads(body) if bot["connected"]}
+                self.count("changes", self.online not in (None, online))
+                self.online = online
 
     def login(self, password="xgisgreat"):
         body = json.dumps({"username": "xdccgetarr", "password": password}).encode()
@@ -215,27 +213,6 @@ class Soak:
         if answers != (401, 204):
             self.problem("a wrong login and a right one were answered with %d and %d" % answers)
         self.count("logins", 2)
-
-    def hub(self):
-        xg = types.SimpleNamespace(port=15556, ticket=lambda: "")
-        polls = random.random() < 0.3
-        client = api.Client(xg, polls)
-        time.sleep(random.uniform(1, 30))
-        if client.ended or not client.is_alive():
-            self.problem("the hub closed a connection: %s" % client.ended)
-        self.count("hub")
-        self.count("messages", len(client.messages))
-        if polls:
-            client.ask("DELETE", client.path)
-        else:
-            if random.random() < 0.5:
-                # the close of a WebSocket: the others go without it
-                client.socket.sendall(b"\x88\x80" + bytes(4))
-            client.socket.shutdown(socket.SHUT_RDWR)
-        client.join(timeout=10)
-        if not polls:
-            client.file.close()
-            client.socket.close()
 
     def backup(self):
         backups = "/api/v1/system/backup"
@@ -307,7 +284,6 @@ class Soak:
             packs = itertools.cycle(bot["packs"])
             threads.append(self.always(lambda n=bot["nick"], e=end, p=packs: self.job(n, e, next(p)), 0.5, bot["nick"]))
         threads += [self.always(self.reads, 1), self.always(self.logins, 20), self.always(self.backup, 600)]
-        threads += [self.always(self.hub, 1) for _ in range(3)]
         rows = []
         with open(self.folder / "numbers.csv", "w", newline="") as file:
             while time.time() < started + hours * 3600:
@@ -336,9 +312,9 @@ class Soak:
         self.verdict(rows, hours)
 
     def verdict(self, rows, hours):
-        check(not self.problems, "%d problems in %d jobs, %d requests, %d logins, %d hub connections and %d backups" % (
-            len(self.problems), *(self.counts[n] for n in ("jobs", "requests", "logins", "hub", "backups"))))
-        check(self.counts["completed"] > 0 and self.counts["failed"] > 0 and self.counts["messages"] > 0, "jobs ended well and badly, the hub had messages")
+        check(not self.problems, "%d problems in %d jobs, %d requests, %d logins and %d backups" % (
+            len(self.problems), *(self.counts[n] for n in ("jobs", "requests", "logins", "backups"))))
+        check(self.counts["completed"] > 0 and self.counts["failed"] > 0 and self.counts["changes"] > 0, "jobs ended well and badly, bots came and went")
         quarter = len(rows) // 4
         if not quarter:
             return check(False, "too short to say anything")

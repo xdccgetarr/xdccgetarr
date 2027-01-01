@@ -43,22 +43,13 @@ ready() {
 ready || { echo "FAIL: XG did not start"; tail -20 "$STATE/xg.log"; exit 1; }
 sleep 5
 
-# The messages hub needs the login, the password cookie of the browser.
 # The lab keeps the default password.
-negotiate() {
-	curl -sS -o /dev/null -w '%{http_code}' -X POST ${2:+-b "xg.password=$2"} "$U/signalr/$1/negotiate?negotiateVersion=1"
-}
 cookie=$(curl -sS -o /dev/null -D - -H 'Content-Type: application/json' -H 'X-Requested-With: lab' -d '{"username":"xdccgetarr","password":"xgisgreat"}' "$U/api/v1/login" | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: *xg\.password=\([0-9a-f.]*\);.*/\1/p')
 [[ -n "$cookie" ]] || { echo "FAIL: no v1 login cookie"; exit 1; }
-code=$(negotiate messages)
-[[ $code == 401 || $code == 403 ]] || { echo "FAIL: the messages hub connects without login (HTTP $code)"; exit 1; }
-code=$(negotiate messages "$cookie")
-[[ $code == 200 ]] || { echo "FAIL: the messages hub refuses the login cookie (HTTP $code)"; exit 1; }
-echo "ok   the messages hub connects with the login only"
 
 # The web interface (UiHandler): its files from the ui folder next to XG, its
 # index.html for every other path (the pages of the single-page app), nothing
-# outside that folder, and never for the paths of the APIs and the hubs, which
+# outside that folder, and never for the paths of the APIs, which
 # keep their own answers. /v2, where it was served next to the old interface,
 # sends to the same page at /.
 mkdir -p "$XG/ui/assets"
@@ -79,14 +70,13 @@ echo "ok   / serves the UI's files and its index.html for every page, nothing ou
 for path in /api/nonexistent /api/v1/nonexistent /sabnzbd/nonexistent /newznab/nonexistent /signalr/nonexistent; do
 	answer=$(curl -sS -w '\n%{http_code}' "$U$path")
 	[[ $answer != *lab-ui* ]] || fail "$path answers with the UI's index.html"
-	# the hub's paths need the login first (401)
-	[[ $path == /signalr/* || $(tail -1 <<<"$answer") == 404 ]] || fail "$path is no 404: $answer"
+	[[ $(tail -1 <<<"$answer") == 404 ]] || fail "$path is no 404: $answer"
 done
 answer=$(curl -sS -w '\n%{http_code} %{content_type}' "$U/sabnzbd/api?mode=version&output=json")
 [[ $answer == '{"version":"4.3.0"}'$'\n''200 application/json'* ]] || fail "SABnzbd version: $answer"
 answer=$(curl -sS -w '\n%{http_code} %{content_type}' "$U/newznab/api?t=caps&apikey=$K")
 [[ $answer == *'<caps>'*'<search available="yes"'*'</caps>'*$'\n''200 application/xml'* ]] || fail "Newznab caps: $answer"
-echo "ok   the APIs and the hubs never get the UI's index.html, SABnzbd and Newznab answer as before"
+echo "ok   the APIs never get the UI's index.html, SABnzbd and Newznab answer as before"
 for path in "/v2" "/v2/" "/v2/networks" "/v2/some/path?x=1" "/v2//lab.example/x"; do
 	expected="${path#/v2}"
 	expected="/${expected##/}"
@@ -171,58 +161,15 @@ config=$(curl -sS -b "xg.password=$cookie" -H "X-Requested-With: lab" "$V/config
 if grep -qiE 'xgisgreat|password123|"(password|ircPasswort|ircPassword)"' <<<"$config"; then fail "v1 config shows a password: $config"; fi
 echo "ok   v1 config holds no password"
 
-# the messages hub sends what changes, as v1 resources: ASP.NET Core SignalR's JSON
-# protocol over long polling (negotiate, the handshake, then polls), as a browser falls back to
-python3 - "$U" "$cookie" <<'PY'
-import json, sys, threading, time, urllib.error, urllib.parse, urllib.request
-u, cookie = sys.argv[1], sys.argv[2]
-RS = "\x1e"
-def call(path, data=None, method=None, headers=(), timeout=10):
-    request = urllib.request.Request(u + path, data, method=method)
-    request.add_header("Cookie", "xg.password=" + cookie)
-    for name, value in headers:
-        request.add_header(name, value)
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        return response.status, response.read().decode()
-_, neg = call("/signalr/messages/negotiate?negotiateVersion=1", b"", "POST")
-neg = json.loads(neg)
-ok = "LongPolling" in [t["transport"] for t in neg.get("availableTransports", [])]
-path = "/signalr/messages?id=" + urllib.parse.quote(neg["connectionToken"], safe="")
-# the first poll answers at once, then the handshake: XG only sends to the connections it saw
-# connect (OnConnectedAsync), with the cookie of the current password
-call(path, timeout=10)
-call(path, (json.dumps({"protocol": "json", "version": 1}) + RS).encode(), "POST", (("Content-Type", "text/plain"),))
-received, frames = [], []
-def poll():
-    deadline = time.time() + 25
-    while time.time() < deadline and not any(m["name"] == "search" for m in received):
-        try:
-            status, body = call(path, timeout=30)
-        except OSError:
-            continue
-        if status == 204:
-            break
-        for frame in filter(None, body.split(RS)):
-            frame = json.loads(frame)
-            frames.append(frame)
-            if frame.get("type") == 1 and frame.get("target", "").lower() == "receivemessage":
-                received.append(frame["arguments"][0])
-poller = threading.Thread(target=poll)
-poller.start()
-time.sleep(1)
-status, body = call("/api/v1/searches", json.dumps({"name": "lab v1 search", "size": 0}).encode(), "POST",
-                    (("Content-Type", "application/json"), ("X-Requested-With", "XMLHttpRequest")))
-search = json.loads(body)
-poller.join()
-ok = ok and frames[:1] == [{}] and status == 201 and sorted(search) == ["guid", "name", "size"]
-messages = [m for m in received if m["name"] == "search" and m["body"]["action"] == "added" and m["body"]["resource"].get("guid") == search.get("guid")]
-ok = ok and len(messages) == 1 and messages[0]["body"]["resource"] == search
-status, _ = call("/api/v1/searches/" + search.get("guid", "x"), None, "DELETE", (("X-Requested-With", "XMLHttpRequest"),))
-ok = ok and status == 204
-call(path, None, "DELETE")
-print(("ok   " if ok else "FAIL ") + "messages hub sends the added search as its v1 resource: " + json.dumps(frames)[:300])
-sys.exit(0 if ok else 1)
-PY
+# a saved search is in the list as the answer to its POST says, until it is deleted
+added=$(json_post -w '\n%{http_code}' -b "xg.password=$cookie" -H 'X-Requested-With: XMLHttpRequest' -d '{"name":"lab v1 search","size":0}' "$V/searches")
+search=$(head -1 <<<"$added")
+[[ $(tail -1 <<<"$added") == 201 && $search =~ ^\{\"guid\":\"([0-9a-f-]{36})\",\"name\":\"lab\ v1\ search\",\"size\":0\}$ ]] || fail "v1 POST of a search: $added"
+guid=${BASH_REMATCH[1]}
+[[ $(curl -sS -b "xg.password=$cookie" -H 'X-Requested-With: lab' "$V/searches") == *"$search"* ]] || fail "the added search is not in the list"
+[[ $(curl -sS -o /dev/null -w '%{http_code}' -X DELETE -b "xg.password=$cookie" -H 'X-Requested-With: XMLHttpRequest' "$V/searches/$guid") == 204 ]] || fail "v1 DELETE of a search"
+[[ $(curl -sS -b "xg.password=$cookie" -H 'X-Requested-With: lab' "$V/searches") != *"$guid"* ]] || fail "the deleted search is still in the list"
+echo "ok   v1 lists an added search as its v1 resource, and no more once it is deleted"
 
 answer=$(json_post -w '\n%{http_code}' -b "xg.password=$cookie" -H 'X-Requested-With: XMLHttpRequest' -d "{\"guid\":\"$(python3 -c 'import uuid; print(uuid.uuid4())')\"}" "$V/release")
 [[ $(tail -1 <<<"$answer") == 404 ]] || fail "v1 release of an unknown packet: $answer"
@@ -467,7 +414,7 @@ answer=$(config_put -b "xg.password=$cookie" -d '{"allowedHosts":["xg.example.co
 [[ $(code_of "$U/") == 200 ]] || fail "a refused change of the allowed hosts was applied"
 answer=$(config_put -b "xg.password=$cookie" -d '{"allowedHosts":["xg.example.com"],"confirm":true}' "$V/config")
 [[ $(tail -1 <<<"$answer") == 200 ]] || fail "allowed hosts, confirmed: $answer"
-for path in / /settings/general /assets/lab.js /api/v1/auth /api/v1/system/status "/sabnzbd/api?mode=version" "/newznab/api?t=caps&apikey=$K" /signalr/messages/negotiate; do
+for path in / /settings/general /assets/lab.js /api/v1/auth /api/v1/system/status "/sabnzbd/api?mode=version" "/newznab/api?t=caps&apikey=$K"; do
 	headers=$(curl -sS -o /dev/null -D - -b "xg.password=$cookie" -H "X-Requested-With: lab" "$U$path" | tr -d '\r')
 	grep -q '^HTTP/1\.[01] 400' <<<"$headers" || fail "$path under 127.0.0.1, not an allowed host: $(head -1 <<<"$headers")"
 	grep -qi '^X-Frame-Options: DENY' <<<"$headers" || fail "the 400 of $path has no frame headers"
@@ -539,7 +486,6 @@ answer=$(config_put -b "xg.password=$cookie" -d '{"authenticationRequired":"disa
 [[ $(code_of -H "X-Requested-With: lab" "$V/system/status") == 200 ]] || fail "v1 status from a local address needs the cookie"
 [[ $(code_of "$V/system/status") == 403 ]] || fail "v1 status from a local address without X-Requested-With is no 403"
 [[ $(curl -sS "$V/auth") == '{"loggedIn":true,"authenticationMethod":"forms","loginRequired":false,"passwordIsDefault":false}' ]] || fail "v1 auth from a local address: $(curl -sS "$V/auth")"
-[[ $(code_of -X POST "$U/signalr/messages/negotiate?negotiateVersion=1") == 200 ]] || fail "the hub from a local address needs the cookie"
 answer=$(curl -sS "$U/sabnzbd/api?mode=queue&output=json")
 [[ $answer == *'"status":false'* && $answer == *'API Key Required'* ]] || fail "SABnzbd from a local address without apikey: $answer"
 [[ $(curl -sS "$U/newznab/api?t=search&q=good") == *'code="100"'* ]] || fail "Newznab from a local address without apikey answers"

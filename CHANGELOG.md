@@ -2,6 +2,11 @@
 
 What changed for users. How to upgrade is in [docs/upgrading.md](docs/upgrading.md).
 
+## Unreleased
+
+**Removed**
+- The live-update hub at `/signalr/messages`. XG's pages never used it. A program of your own that did can read the [web API](docs/api.md) instead.
+
 ## 4.1.1.0
 
 **Changed**

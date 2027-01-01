@@ -141,7 +141,6 @@ impl App {
                 .filter(|reason| !reason.trim().is_empty())
                 .map(|reason| shortened(reason, MAX_REASON)),
         };
-        self.hub.send("notification", "added", &event);
         let mut events = self.events.0.lock().unwrap();
         events.push_back(event);
         if events.len() > MAX {

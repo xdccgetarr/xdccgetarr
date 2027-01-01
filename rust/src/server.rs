@@ -13,7 +13,6 @@ use std::task::{Context, Poll};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use axum::body::{Body, Bytes, HttpBody};
-use axum::extract::Query;
 use axum::http::header::{
     CACHE_CONTROL, CONNECTION, CONTENT_LENGTH, CONTENT_SECURITY_POLICY, CONTENT_TYPE, ETAG, LAST_MODIFIED, LOCATION,
     SET_COOKIE, WWW_AUTHENTICATE, X_FRAME_OPTIONS,
@@ -34,12 +33,12 @@ use tokio_util::sync::CancellationToken;
 use crate::config::Started;
 use crate::log::{Level, log};
 use crate::login::{Call, Login, cookie, header, internal_error, texts};
-use crate::policy::{Caller, clipped, name_of};
+use crate::policy::{clipped, name_of};
 use crate::sabnzbd::form::{self, Form, Kind};
 use crate::settings::Settings;
 use crate::web::{error, read as read_api};
 use crate::write::write;
-use crate::{App, environment, health, hub, newznab, sabnzbd, system};
+use crate::{App, environment, health, newznab, sabnzbd, system};
 
 const MAX_REQUEST_LINE: usize = 8 * 1024;
 const MAX_HEADERS: usize = 100;
@@ -53,7 +52,6 @@ const BODY_GRACE: Duration = Duration::from_secs(5);
 /// what is wrong with a body then
 pub const TOO_LARGE: &str = "the body is too large";
 /// Connections at the same time, far more than browsers and apps open.
-/// Those of the messages hub are not among them: it has a limit of its own.
 const MAX_CONNECTIONS: usize = 512;
 /// how often the log says that they are all open
 const WARNED: Duration = Duration::from_secs(60 * 60);
@@ -537,8 +535,7 @@ async fn connection(
         .header_read_timeout(IDLE)
         .max_headers(MAX_HEADERS)
         .max_buf_size(MAX_REQUEST_LINE + MAX_HEADER_SIZE)
-        .serve_connection(TokioIo::new(stream), service)
-        .with_upgrades();
+        .serve_connection(TokioIo::new(stream), service);
     let mut connection = pin!(connection);
     tokio::select! {
         biased;
@@ -653,7 +650,7 @@ impl Web {
         let forwarded: Vec<&str> = texts(&parts.headers, "x-forwarded-for").collect();
         let caller = policy.caller(peer, &forwarded.join(","));
 
-        // a read, a search or a poll ends when its client goes away
+        // a read or a search ends when its client goes away
         let gone: CancellationToken = parts.extensions.remove().unwrap_or_default();
         // Prowlarr, Sonarr and the others have an API key and no login
         if below(path, "/sabnzbd") || below(path, "/newznab") {
@@ -680,12 +677,6 @@ impl Web {
                 challenge.headers_mut().insert(WWW_AUTHENTICATE, realm);
                 return challenge;
             }
-        }
-        if below(path, "/signalr") {
-            return tokio::select! {
-                answer = self.clone().hub(&mut parts, body, path, caller, basic) => answer,
-                _ = gone.cancelled(), if get => StatusCode::NO_CONTENT.into_response(),
-            };
         }
         if below(path, API) {
             // a password is checked to the end
@@ -750,51 +741,6 @@ impl Web {
         }
         let message = format!("Check() refused the host '{host}' of {peer}: not in the Allowed Hosts");
         log(Level::Warn, LOGGER, &message);
-    }
-
-    async fn hub(
-        self: Arc<Web>,
-        parts: &mut Parts,
-        mut body: BodyReader,
-        path: &str,
-        caller: Caller,
-        basic: bool,
-    ) -> Response {
-        // a page of another origin of the same site has the cookie too, and a WebSocket needs no other check
-        if !same_origin(&parts.headers) {
-            return StatusCode::FORBIDDEN.into_response();
-        }
-        let ticket = match basic {
-            true => self.login.basic_ticket(),
-            false => cookie(&parts.headers).to_string(),
-        };
-        let web = self.clone();
-        let peer = caller.proxy.unwrap_or(caller.client);
-        let forwarded = texts(&parts.headers, "x-forwarded-for").collect::<Vec<_>>().join(",");
-        // asked again for each message: a logout, another password or other settings end them
-        let logged_in = move || {
-            let policy = web.login.policy();
-            policy.login_bypassed(&policy.caller(peer, &forwarded)) || web.login.is_logged_in(&ticket)
-        };
-        if !logged_in() {
-            return StatusCode::UNAUTHORIZED.into_response();
-        }
-        let parameters: HashMap<String, String> = Query::try_from_uri(&parts.uri).map_or(HashMap::new(), |all| all.0);
-        let parameter = |name: &str| {
-            let found = parameters.iter().find(|(known, _)| known.eq_ignore_ascii_case(name));
-            found.map(|(_, value)| value.as_str())
-        };
-        if is(path, "/signalr/messages/negotiate") {
-            return hub::negotiate(&self.app, &parts.method, parameter("negotiateVersion"));
-        }
-        if !is(path, "/signalr/messages") {
-            return StatusCode::NOT_FOUND.into_response();
-        }
-        let id = parameter("id").unwrap_or_default().to_string();
-        match body.whole(MAX_BODY).await {
-            Ok(body) => hub::connect(&self.app, parts, id, &body, logged_in).await,
-            Err(error) => internal_error(&error),
-        }
     }
 
     async fn api(
@@ -947,6 +893,7 @@ impl Web {
 }
 
 fn is_page(path: &str) -> bool {
+    // /signalr was the live updates: a program that still asks for them gets no page
     let api = ["/api", "/sabnzbd", "/newznab", "/signalr"]
         .iter()
         .any(|api| below(path, api));
@@ -1146,24 +1093,6 @@ fn authority(host: &str) -> String {
     }
 }
 
-/// No Origin, or one whose host and port are the request's: a browser opens a WebSocket for any page.
-fn same_origin(headers: &HeaderMap) -> bool {
-    let origin = header(headers, "origin");
-    if origin.is_empty() {
-        return true;
-    }
-    let Some((scheme, origin)) = origin.split_once("://") else {
-        return false;
-    };
-    let port = if scheme.eq_ignore_ascii_case("https") {
-        ":443"
-    } else {
-        ":80"
-    };
-    let without = |host: &str| host.strip_suffix(port).unwrap_or(host).to_ascii_lowercase();
-    without(origin) == without(header(headers, "host"))
-}
-
 /// Of the files that a web page has; nothing else is served.
 fn content_type(name: &str) -> Option<&'static str> {
     let (_, extension) = name.rsplit('/').next()?.rsplit_once('.')?;
@@ -1293,6 +1222,14 @@ fn escaped(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_no_page() {
+        for path in ["/signalr", "/signalr/messages", "/SignalR/messages/negotiate", "/api/x"] {
+            assert!(!is_page(path), "{path}");
+        }
+        assert!(is_page("/") && is_page("/networks") && is_page("/signalrx"));
+    }
 
     #[tokio::test(start_paused = true)]
     async fn a_new_connection_takes_the_place_that_waited_longest() {

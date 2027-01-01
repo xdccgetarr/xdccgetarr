@@ -574,12 +574,6 @@ impl Login {
         self.ticket_of(cookie).is_some()
     }
 
-    /// The ticket of a browser that logs in with Basic, for the hub: it ends with a change of the password.
-    pub fn basic_ticket(&self) -> String {
-        let ticket = self.credentials().issue(&self.session_key, now(), false, None);
-        ticket.unwrap_or_default()
-    }
-
     /// The new cookie of a login that is past half of its life.
     pub fn renewed(&self, headers: &HeaderMap) -> Option<String> {
         let ticket = self.ticket(headers)?;
@@ -1305,7 +1299,11 @@ mod tests {
         assert_eq!(logouts(&path, now() + LIFETIME * 1000).unwrap().len(), 0);
         // with a list that can not be read nobody knows who is out
         for broken in [&b"\xff"[..], b"x", b"00000000000000000000000000000000 x"] {
-            let stays = start().basic_ticket();
+            let login = start();
+            let stays = login
+                .credentials()
+                .issue(&login.session_key, now(), false, None)
+                .unwrap();
             assert!(start().is_logged_in(&stays));
             std::fs::write(&file, broken).unwrap();
             assert!(!start().is_logged_in(&stays), "{broken:?}");
