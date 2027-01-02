@@ -2,6 +2,14 @@
 
 What changed for users. How to upgrade is in [docs/upgrading.md](docs/upgrading.md).
 
+## 4.3.1
+
+**Changed**
+- The Search page shows which files are in the download queue and which you have already downloaded, as XG's queue and history know them.
+
+**Fixed**
+- An old search result no longer downloads another file that the bot offers under the same number by now.
+
 ## 4.3.0
 
 **Changed**

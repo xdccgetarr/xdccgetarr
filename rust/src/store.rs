@@ -25,7 +25,7 @@ use crate::search::Indexed;
 use crate::settings::Settings;
 
 /// Kept in the store and in each backup. Cargo.toml and publish.yml have the same.
-pub const XG_VERSION: &str = "4.3.0";
+pub const XG_VERSION: &str = "4.3.1";
 pub const SCHEMA_VERSION: i64 = 1;
 const SCHEMA: &str = include_str!("schema.sql");
 /// XG 3.4 and 3.5 have the same schema version without it.

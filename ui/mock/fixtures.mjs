@@ -486,7 +486,7 @@ export function fixtures(method, route, body) {
   const params = new URLSearchParams(search);
 
   if (method === 'GET' && path === '/system/status') {
-    return { version: '4.3.0', startTime: '2026-12-19T18:49:45Z', uptimeSeconds: 93780, runtime: 'Rust', appData: '/config/.config/XG/',
+    return { version: '4.3.1', startTime: '2026-12-19T18:49:45Z', uptimeSeconds: 93780, runtime: 'Rust', appData: '/config/.config/XG/',
       isNetCore: false, runtimeVersion: null, runtimeName: 'Rust', isDocker: true, isContainerized: true,
       databaseType: 'sqLite', databaseVersion: '3.55.0', migrationVersion: 1, startupPath: '/app' };
   }
