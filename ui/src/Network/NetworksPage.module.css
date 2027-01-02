@@ -19,3 +19,20 @@
     text-decoration: underline;
   }
 }
+
+/* why XG is not on a server or in a channel */
+.why {
+  color: var(--inkMuted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.serverIcon {
+  flex-shrink: 0;
+}
+
+/* with what the server said, which can be long */
+.serverStatus {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

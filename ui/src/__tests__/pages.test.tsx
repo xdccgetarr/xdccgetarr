@@ -1982,7 +1982,7 @@ describe('NetworksPage', () => {
     expect([...card.querySelectorAll('span')].map((span) => span.textContent)).toEqual(
       expect.arrayContaining(['Enabled', 'Connected', 'Port 6667', '2 channels'])
     );
-    expect(within(screen.getByLabelText('Channels of irc.example.net').parentElement as HTMLElement).getByText('Not connected: connectionRefused')).toBeTruthy();
+    expect(within(screen.getByLabelText('Channels of irc.example.net').parentElement as HTMLElement).getByText('connectionRefused')).toBeTruthy();
     expect(screen.getByText('1 channel')).toBeTruthy();
 
     expect(await screen.findByText('Example')).toBeTruthy();
@@ -2100,6 +2100,7 @@ describe('ChannelsPage', () => {
     expect(screen.getByText('214')).toBeTruthy();
     expect(screen.getByText('Welcome to #example')).toBeTruthy();
     expect(screen.getByTitle('Not joined: banned')).toBeTruthy();
+    expect(screen.getByText('Not joined: banned')).toBeTruthy();
     expect(screen.getByText('Ask Versions')).toBeTruthy();
     // the server in the heading, as Sonarr's pages name what they show; no back link
     expect(screen.getByText('irc.example.org:6667', { exact: false })).toBeTruthy();

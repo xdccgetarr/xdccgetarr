@@ -3,7 +3,7 @@ import { readFileSync } from 'fs';
 
 const servers = [
   { guid: 's1', name: 'irc.example-files.org', port: 6667, enabled: true, connected: true },
-  { guid: 's2', name: 'irc.example-net.it', port: 6667, enabled: true, connected: false, errorCode: 'connectionRefused' },
+  { guid: 's2', name: 'irc.example-net.it', port: 6667, enabled: true, connected: false, errorCode: 'Too many connections from your host' },
   { guid: 's3', name: 'irc.example-old.net', port: 6697, enabled: false, connected: false },
 ];
 

@@ -992,6 +992,7 @@ mod tests {
             common: Common::new(""),
             port: 6667,
             choice: None,
+            error: None,
             channels: vec![channel],
         }
     }

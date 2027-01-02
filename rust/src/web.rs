@@ -344,7 +344,7 @@ pub fn server(server: &Server) -> ServerResource<'_> {
         port: server.port,
         enabled: server.common.enabled,
         connected: server.common.connected,
-        error_code: None,
+        error_code: server.error.as_deref(),
         channel_count: server.channels.len(),
         definition: choice.and_then(|choice| choice.definition.as_deref()),
         engine: choice.and_then(|choice| choice.engine.as_deref()),

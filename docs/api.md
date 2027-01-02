@@ -39,7 +39,7 @@ curl -b jar -H 'X-Requested-With: curl' http://localhost:5556/api/v1/system/stat
 
 | Route | What it does |
 | --- | --- |
-| `GET`, `POST /servers`; `PUT`, `DELETE /servers/{guid}` | `{definition, channels}` to add a network of the list, `{name, port, channels, engine, season}` for any other; `{enabled}` or `{name, port, engine, season}` to change |
+| `GET`, `POST /servers`; `PUT`, `DELETE /servers/{guid}` | `{definition, channels}` to add a network of the list, `{name, port, channels, engine, season}` for any other; `{enabled}` or `{name, port, engine, season}` to change. `connected` is true once the server has let XG in; `errorCode` is why it closed the last connection, in its own words (200 characters at most), else `null` |
 | `GET /channels?server=`, `POST /channels`; `PUT`, `DELETE /channels/{guid}` | `{serverGuid, name, messageAfterConnect}` to add |
 | `GET /bots?channel=` | the bots of a channel |
 | `GET /networks` | the networks XG knows: your [network files](networks.md) in use, and those that come with XG (`file` is `null`) |

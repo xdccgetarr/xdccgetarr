@@ -23,6 +23,7 @@ import { icons, kinds, sizes } from 'Helpers/Props';
 import settingsStyles from 'Settings/Settings.module.css';
 import translate from 'Utilities/String/translate';
 import AddServerModal from './AddServerModal';
+import styles from './NetworksPage.module.css';
 
 const definitionColumns: Column[] = [
   { name: 'name', label: 'Network', isVisible: true },
@@ -64,10 +65,14 @@ function ServerCard({ server }: { server: Server }) {
         dot={server.enabled ? 'active' : 'muted'}
         segments={[
           translate(server.enabled ? 'Enabled' : 'Disabled'),
-          server.enabled ? serverStatus(server).title : null,
+          server.enabled ? serverStatus({ ...server, errorCode: null }).title : null,
           `Port ${server.port}`,
         ]}
       />
+
+      {server.enabled && !server.connected && server.errorCode ? (
+        <div className={styles.why}>{server.errorCode}</div>
+      ) : null}
 
       <div className={settingsCardStyles.labels}>
         <Label dot={false} kind={kinds.DEFAULT} size={sizes.MEDIUM}>

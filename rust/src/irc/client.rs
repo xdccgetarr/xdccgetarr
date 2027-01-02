@@ -1,6 +1,7 @@
 //! What XG makes of the server's lines and what it answers, without the network.
 
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -10,7 +11,7 @@ use uuid::Uuid;
 use super::requests::{self, Requests};
 use super::{Identity, MAX_LINE, WAIT};
 use crate::downloads::Event;
-use crate::events::News;
+use crate::events::{News, is_format, shortened};
 use crate::log::{Level, log};
 use crate::model::{Bot, BotState, Channel, Key, Model, NetDate, lower_name};
 use crate::names;
@@ -44,6 +45,8 @@ const MAX_USERS: usize = 200_000;
 const MAX_NICK: usize = 100;
 const MAX_CHANNELS: usize = 1000;
 const MAX_CHANNEL: usize = 200;
+/// How much XG keeps of why the server closes the connection.
+const MAX_REASON: usize = 200;
 
 /// The marks before a nick, and the mode of each, for a server that does not name its own.
 const PREFIXES: [(char, char); 5] = [('q', '~'), ('a', '&'), ('o', '@'), ('h', '%'), ('v', '+')];
@@ -75,6 +78,10 @@ pub struct Client {
     /// how many of the three nicks were in use
     collisions: usize,
     pub registered: bool,
+    /// why the server closes the connection, as it says
+    pub error: Option<Box<str>>,
+    /// the user ended the connection
+    pub is_ended: bool,
     pub last_pong: Instant,
     /// mode and mark
     prefixes: Vec<(char, char)>,
@@ -199,6 +206,8 @@ impl Client {
             network,
             collisions: 0,
             registered: false,
+            error: None,
+            is_ended: false,
             last_pong: Instant::now(),
             prefixes: PREFIXES.into(),
             exceptions: [None; 2],
@@ -429,11 +438,8 @@ impl Client {
 
     /// The connection is there: who we are, and the channels to join after the login.
     pub fn connected(&mut self, model: &mut Model) {
-        let server = &mut model.servers[self.server];
-        server.common.connect();
+        let server = &model.servers[self.server];
         log(Level::Info, "XdccClient", &format!("connected {server}"));
-        let news = News::of("serverConnected", &server.common, None, None);
-        self.news.push(news);
         self.send_now(&format!("NICK {}", self.nick));
         self.send_now(&format!("USER {} 0 * :{}", self.nick, self.identity.nick));
         let channels: Vec<_> = server.channels.iter().filter(|c| c.common.enabled).collect();
@@ -441,6 +447,16 @@ impl Client {
             let names: Vec<_> = channels.iter().map(|c| c.common.name()).collect();
             self.send(&format!("JOIN {}", names.join(",")));
         }
+    }
+
+    /// The server let XG in: only now it counts as connected.
+    fn welcomed(&mut self, model: &mut Model) {
+        (self.registered, self.error) = (true, None);
+        let server = &mut model.servers[self.server];
+        server.error = None;
+        server.common.connect();
+        let news = News::of("serverConnected", &server.common, None, None);
+        self.news.push(news);
         model.touch(Key::Server(self.server));
     }
 
@@ -454,9 +470,16 @@ impl Client {
                 self.send_now(&format!("PONG {token}"));
             }
             "PONG" => self.last_pong = Instant::now(),
+            // the last one counts
+            "ERROR" | "465" => {
+                let words = line.words[1..].join(" ");
+                self.error = reason(line.text.unwrap_or(&words)).or(self.error.take());
+            }
             _ if line.source.is_empty() || nick.len() > MAX_NICK => {}
             "001" => {
-                self.registered = true;
+                if !self.registered {
+                    self.welcomed(model);
+                }
                 self.nick = line.word(1).into();
                 if self.collisions > 0 {
                     let (own, server) = (&self.identity.nick, &model.servers[self.server]);
@@ -1278,6 +1301,42 @@ fn contacted(bot: &mut Bot) {
     }
 }
 
+/// Why a server closes the connection, for the log and the page. Its text is often
+/// `Closing Link: nick[user@address] (why)`: the address is the user's own.
+fn reason(text: &str) -> Option<Box<str>> {
+    const BRACKETS: [char; 4] = ['(', ')', '[', ']'];
+    let text = names::without_irc_codes(text).replace(|c: char| c.is_control() || is_format(c), "");
+    let link = text.split_at_checked("Closing Link:".len());
+    let link = link.filter(|(start, _)| start.eq_ignore_ascii_case("Closing Link:"));
+    let why = match link.map(|(_, rest)| rest.trim()) {
+        Some(rest) => match rest.split_once(' ') {
+            Some((user, why)) if user.contains(['@', '.']) => why.trim(),
+            None if rest.contains(['@', '.']) => "Closing Link",
+            _ => rest,
+        },
+        None => text.trim(),
+    };
+    let bare = why.trim_matches(BRACKETS);
+    let why = if bare.contains(BRACKETS) { why } else { bare };
+
+    let is_part = |c: char| c.is_ascii_hexdigit() || ".:".contains(c);
+    let mut shown = String::new();
+    for part in why.split_inclusive(|c| !is_part(c)) {
+        let word = part.trim_end_matches(|c| !is_part(c));
+        let inner = word.trim_matches(['.', ':']);
+        let is_address = [word, inner]
+            .iter()
+            .any(|word| word.parse::<IpAddr>().is_ok() || word.parse::<SocketAddr>().is_ok());
+        if is_address && word.contains(|c: char| c.is_ascii_digit()) {
+            shown += "(address)";
+            shown += &part[word.len()..];
+        } else {
+            shown += part;
+        }
+    }
+    (!shown.is_empty()).then(|| shortened(shown, MAX_REASON).into())
+}
+
 fn is_channel(name: &str) -> bool {
     name.starts_with(['#', '!', '&', '+']) && name.len() <= MAX_CHANNEL && !name.contains([' ', ','])
 }
@@ -1299,6 +1358,7 @@ pub mod tests {
             common: Common::new("irc.lab.test"),
             port: 6667,
             choice: None,
+            error: None,
             channels: ["#one", "#two", "#three"].map(Channel::new).into(),
         });
         for channel in &mut model.servers[0].channels {
@@ -1326,6 +1386,43 @@ pub mod tests {
             assert_eq!(client.waiting, ["JOIN #two"], "{code}");
             assert_eq!(model.servers[0].channels[1].error_code, code);
         }
+    }
+
+    #[test]
+    fn keeps_why_the_server_closes_the_connection() {
+        let (mut client, mut model) = client();
+        let long = "x".repeat(MAX_REASON);
+        for (line, why) in [
+            (":irc.lab.test 465 me :You are banned", "You are banned"),
+            (
+                "ERROR :Closing Link: me[~me@host-1.isp.test] (Too many connections)",
+                "Too many connections",
+            ),
+            (
+                "ERROR :Closing link: (me@192.0.2.7) [K-Lined: 192.0.2.7, 2001:db8::1]",
+                "K-Lined: (address), (address)",
+            ),
+            (
+                "ERROR :\x02\x0304,01Closing Link: 192.0.2.7 (Bad\x07 \u{202e}client (v1.2))",
+                "(Bad client (v1.2))",
+            ),
+            (
+                "ERROR :Your host 192.0.2.7: too fast, wait.",
+                "Your host (address) too fast, wait.",
+            ),
+            ("ERROR :Closing Link: me by irc.lab.test", "me by irc.lab.test"),
+            ("ERROR Later", "Later"),
+            // says nothing: the one before stays
+            ("ERROR :", "Later"),
+            ("ERROR :Closing Link: 192.0.2.7", "Closing Link"),
+            (&format!("ERROR :{long}y"), &format!("{}…", &long[1..])),
+        ] {
+            client.line(&mut model, line);
+            assert_eq!(client.error.as_deref(), Some(why), "{line}");
+        }
+        assert!(!model.servers[0].common.connected);
+        client.line(&mut model, ":irc.lab.test 001 me :Welcome");
+        assert!(model.servers[0].common.connected && client.error.is_none());
     }
 
     /// After a restart the server may still have the old connection with our nick.
@@ -1796,6 +1893,7 @@ pub mod tests {
             common: Common::new("first.lab.test"),
             port: 6667,
             choice: None,
+            error: None,
             channels: vec![Channel::new("#other")],
         };
         model.servers.insert(0, other);

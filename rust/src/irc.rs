@@ -6,8 +6,8 @@ pub mod requests;
 
 pub use client::Client;
 
+use std::collections::HashMap;
 use std::collections::hash_map::Entry;
-use std::collections::{HashMap, HashSet};
 use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
@@ -17,7 +17,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpStream, lookup_host};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot;
-use tokio::time::{Instant, interval_at, sleep, sleep_until, timeout};
+use tokio::time::{Instant, interval_at, sleep_until, timeout};
 use tokio_rustls::rustls::pki_types::ServerName;
 use uuid::Uuid;
 
@@ -32,6 +32,8 @@ use requests::{Before, Place};
 
 /// XG's CommandWaitTime: before XG connects again, and before some other things.
 const WAIT: Duration = Duration::from_secs(15);
+/// Twice as long after each connection in a row that the server did not welcome, up to this.
+const LONGEST_WAIT: Duration = Duration::from_secs(600);
 /// After a connection that lasted this long XG connects again at once.
 const LASTED: Duration = Duration::from_secs(10);
 /// XG's RunLoopTime: how often it looks at what waits.
@@ -68,8 +70,9 @@ pub struct Irc {
     started: Instant,
     /// by the GUID of the server; none once XG stops
     connections: Mutex<Option<HashMap<Uuid, UnboundedSender<Order>>>>,
-    /// the servers that XG waits for before it connects again
-    waiting: Mutex<HashSet<Uuid>>,
+    /// the servers that XG waits for before it connects again: a message ends the wait, without its sender
+    /// nothing follows it
+    waiting: Mutex<HashMap<Uuid, oneshot::Sender<()>>>,
 }
 
 /// What a connection has to do for others.
@@ -186,7 +189,7 @@ pub fn start(app: &Arc<App>) {
         servers.map(|server| server.common.guid).collect()
     };
     for server in servers {
-        connect(app, server);
+        connect(app, server, 0);
     }
 }
 
@@ -217,6 +220,7 @@ pub fn add_server(app: &Arc<App>, name: &str, port: i32, choice: Choice, channel
             common,
             port,
             choice: Some(choice),
+            error: None,
             channels: Vec::new(),
         });
         let s = model.servers.len() - 1;
@@ -233,7 +237,7 @@ pub fn add_server(app: &Arc<App>, name: &str, port: i32, choice: Choice, channel
         app.networks.set(&model.servers[s]);
         guid
     };
-    connect(app, guid);
+    connect(app, guid, 0);
     Some(guid)
 }
 
@@ -256,6 +260,9 @@ pub fn change_server(app: &App, server: Uuid, name: &str, port: i32, choice: Cho
     if is_moved {
         app.irc.order(server, Order::Disconnect);
     }
+    if let Some(wait) = app.irc.waiting.lock().unwrap().remove(&server) {
+        let _ = wait.send(());
+    }
     true
 }
 
@@ -270,14 +277,15 @@ pub fn enable_server(app: &Arc<App>, server: Uuid, enabled: bool) {
         model.servers[s].to_string()
     };
     if enabled {
-        connect(app, server);
+        connect(app, server, 0);
     } else {
         disconnect(app, server, &name);
     }
 }
 
 fn disconnect(app: &App, server: Uuid, name: &str) {
-    let (level, text) = match app.irc.order(server, Order::Disconnect) {
+    let was_waiting = app.irc.waiting.lock().unwrap().remove(&server).is_some();
+    let (level, text) = match app.irc.order(server, Order::Disconnect) || was_waiting {
         true => (Level::Info, ""),
         false => (Level::Error, " is not in the list"),
     };
@@ -389,7 +397,9 @@ pub async fn look<T: Send + 'static>(
     timeout(LOOK_TIMEOUT, answer).await.ok()?.ok()
 }
 
-fn connect(app: &Arc<App>, server: Uuid) {
+/// `failures`: how many connections in a row the server did not welcome.
+fn connect(app: &Arc<App>, server: Uuid, failures: u32) {
+    app.irc.waiting.lock().unwrap().remove(&server);
     let (enabled, name) = {
         let model = app.model.lock().unwrap();
         let Some(s) = model.find_server(server) else { return };
@@ -405,7 +415,7 @@ fn connect(app: &Arc<App>, server: Uuid) {
         log(Level::Info, PLUGIN, &format!("ServerConnect({name})"));
         let (orders, inbox) = unbounded_channel();
         place.insert(orders);
-        tokio::spawn(run(app.clone(), server, name, inbox));
+        tokio::spawn(run(app.clone(), server, name, inbox, failures));
     } else {
         log(
             Level::Error,
@@ -421,8 +431,16 @@ fn on_model<T>(app: &App, client: &mut Client, work: impl FnOnce(&mut Client, &m
     client.find(&model).then(|| work(client, &mut model))
 }
 
+/// How long XG waits before it connects again; none when it does so at once.
+fn wait_after(failures: u32, lasted: Duration) -> Option<Duration> {
+    match failures {
+        0 => (lasted < LASTED).then_some(WAIT),
+        _ => Some(LONGEST_WAIT.min(WAIT * 2u32.pow((failures - 1).min(10)))),
+    }
+}
+
 /// One connection from its start to its end, and what follows it.
-async fn run(app: Arc<App>, server: Uuid, name: String, mut orders: UnboundedReceiver<Order>) {
+async fn run(app: Arc<App>, server: Uuid, name: String, mut orders: UnboundedReceiver<Order>, failures: u32) {
     log(Level::Info, "IrcConnection", &format!("StartRun({name})"));
     let began = Instant::now();
     let network = {
@@ -443,8 +461,18 @@ async fn run(app: Arc<App>, server: Uuid, name: String, mut orders: UnboundedRec
             app.happened(news);
         }
     }
+    if let Some(why) = &client.error {
+        log(
+            Level::Warn,
+            "XdccClient",
+            &format!("{name} closed the connection: {why}"),
+        );
+    }
     log(Level::Info, "XdccClient", &format!("connection stopped {name}"));
-    let disconnected = |client: &mut Client, model: &mut Model| model.disconnect_server(client.server);
+    let disconnected = |client: &mut Client, model: &mut Model| {
+        model.servers[client.server].error = client.error.take();
+        model.disconnect_server(client.server);
+    };
     on_model(&app, &mut client, disconnected);
     if let Some(network) = network {
         network.disconnected(server);
@@ -460,19 +488,31 @@ async fn run(app: Arc<App>, server: Uuid, name: String, mut orders: UnboundedRec
     if on_model(&app, &mut client, is_enabled) != Some(true) {
         return;
     }
-    if began.elapsed() < LASTED {
-        let message = format!("ServerReconnect({name}) in {} seconds", WAIT.as_secs());
+    // the user changed the server, or switched it off and on
+    while let Ok(order) = orders.try_recv() {
+        client.is_ended |= matches!(order, Order::Disconnect);
+    }
+    let mut failures = if client.registered || client.is_ended {
+        0
+    } else {
+        failures + 1
+    };
+    let wait = wait_after(failures, began.elapsed()).filter(|_| !client.is_ended);
+    if let Some(wait) = wait {
+        let message = format!("ServerReconnect({name}) in {} seconds", wait.as_secs());
         log(Level::Info, PLUGIN, &message);
-        // switched off and on meanwhile, it has a wait already
-        if !app.irc.waiting.lock().unwrap().insert(server) {
-            return;
+        let (sender, ended) = oneshot::channel();
+        app.irc.waiting.lock().unwrap().insert(server, sender);
+        match timeout(wait, ended).await {
+            Ok(Ok(())) => failures = 0,
+            // switched off, or on again: that has a connection of its own
+            Ok(Err(_)) => return,
+            Err(_) => {}
         }
-        sleep(WAIT).await;
-        app.irc.waiting.lock().unwrap().remove(&server);
     } else {
         log(Level::Info, PLUGIN, &format!("ServerReconnect({name})"));
     }
-    connect(&app, server);
+    connect(&app, server, failures);
 }
 
 /// An error is why there was no connection; how one ends is no error.
@@ -672,6 +712,7 @@ async fn session(
             order = orders.recv() => {
                 let obeyed = order.and_then(|order| on_model(app, client, |client, model| obey(client, model, order)));
                 if obeyed != Some(true) {
+                    client.is_ended = true;
                     return Ok(());
                 }
             }
@@ -752,6 +793,79 @@ impl<R: AsyncRead + Unpin> Lines<R> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tokio::net::TcpListener;
+    use tokio::time::sleep;
+
+    /// What the server does with each connection: it lets XG in or not, and closes it after 20 seconds.
+    #[tokio::test(start_paused = true)]
+    async fn waits_longer_until_the_server_lets_it_in() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let app = Arc::new(App::of_a_test());
+        let server = add_server(&app, "127.0.0.1", port.into(), Choice::default(), &[]).unwrap();
+        let state = || {
+            let model = app.model.lock().unwrap();
+            (
+                model.servers[0].common.connected,
+                model.servers[0].error.as_deref().map(String::from),
+            )
+        };
+        let refused = Some("Too many connections".to_string());
+        let mut closed = Instant::now();
+        // the wait before each connection
+        for (n, (wait, lets_in)) in [
+            (0, false),
+            (15, false),
+            (30, false),
+            (60, true),
+            (0, false),
+            (15, false),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let waited = closed.elapsed().as_secs();
+            assert!((wait..wait + 10).contains(&waited), "connection {n} after {waited} s");
+            if lets_in {
+                stream.write_all(b":irc.lab.test 001 me :Welcome\r\n").await.unwrap();
+            }
+            sleep(Duration::from_secs(20)).await;
+            assert_eq!(
+                state(),
+                (
+                    lets_in,
+                    if lets_in || n == 0 || n == 4 {
+                        None
+                    } else {
+                        refused.clone()
+                    }
+                )
+            );
+            if !lets_in {
+                let error = b"ERROR :Closing Link: me[me@192.0.2.7] (Too many connections)\r\n";
+                stream.write_all(error).await.unwrap();
+            }
+            closed = Instant::now();
+        }
+        // one that the user edits, or switches off and on, is tried at once
+        for edit in [true, false] {
+            sleep(Duration::from_secs(5)).await;
+            if edit {
+                change_server(&app, server, "127.0.0.1", port.into(), Choice::default());
+            } else {
+                enable_server(&app, server, false);
+                enable_server(&app, server, true);
+            }
+            let tried = Instant::now();
+            drop(listener.accept().await.unwrap());
+            assert!(tried.elapsed() < Duration::from_secs(10));
+        }
+        // and after that it starts over
+        let tried = Instant::now();
+        drop(listener.accept().await.unwrap());
+        assert!((15..25).contains(&tried.elapsed().as_secs()));
+    }
 
     #[tokio::test]
     async fn a_long_line_is_left_out() {

@@ -721,6 +721,7 @@ pub mod tests {
             common: Common::new("server"),
             port: 6667,
             choice: None,
+            error: None,
             channels: vec![channel],
         });
         model.index_all();

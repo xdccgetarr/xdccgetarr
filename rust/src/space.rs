@@ -356,6 +356,7 @@ pub mod tests {
             common: Common::new("irc"),
             port: 6667,
             choice: None,
+            error: None,
             channels: vec![channel],
         });
         assert_eq!(check(&mut model, disks(sizes), 0), None);

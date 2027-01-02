@@ -16,6 +16,9 @@ What changed for users. How to upgrade is in [docs/upgrading.md](docs/upgrading.
 - On a touch screen, a tap on an icon, a date or a label shows the text that a mouse shows when it rests there.
 - On a phone, the buttons of Unsaved Changes and Restore Backup are no longer squeezed.
 - On a touch screen, the Search page says under a file why its download was refused.
+- When an IRC server closes the connection before it lets XG in, XG waits longer after each try, from 15 seconds to 10 minutes. It asked again every few seconds.
+- The Networks page and the log say why a server closed the connection, and a server shows as connected only once it has let XG in.
+- The Channels page says under the name of a channel why XG is not in it, on every screen.
 
 ## 4.3.0
 

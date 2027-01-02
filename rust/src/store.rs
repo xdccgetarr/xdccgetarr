@@ -435,6 +435,7 @@ impl Store {
                 common,
                 port: row.get(5)?,
                 choice: None,
+                error: None,
                 channels: Vec::new(),
             });
             Ok(())
@@ -1351,6 +1352,7 @@ pub mod tests {
                 common: Common::new(name),
                 port: 1,
                 choice: None,
+                error: None,
                 channels: Vec::new(),
             });
             model.added(Key::Server(model.servers.len() - 1));

@@ -497,6 +497,7 @@ fn apply(model: &mut Model, networks: &[Network], hosts_file: &str) {
                     common,
                     port,
                     choice: None,
+                    error: None,
                     channels: Vec::new(),
                 });
                 about(id, format!("added server {host}:{port}"));
@@ -856,6 +857,7 @@ pub mod tests {
                 common: Common::new(host),
                 port: 6697,
                 choice: None,
+                error: None,
                 channels: vec![channel],
             });
         }
@@ -916,6 +918,7 @@ pub mod tests {
             common: Common::new(name),
             port,
             choice,
+            error: None,
             channels: vec![Channel::new("#mine")],
         }
     }

@@ -59,7 +59,7 @@ export interface Server {
   port: number;
   enabled: boolean;
   connected: boolean;
-  // camelCase enum name (connectionRefused, ...), null when there is none
+  // why the server closed the last connection, in its own words; null when it gave none, or let XG in
   errorCode?: string | null;
   channelCount: number;
   // the id of the definition it follows; none: set up by hand, with these two

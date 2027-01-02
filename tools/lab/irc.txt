@@ -10,10 +10,25 @@
   -0.5 log INFO  Plugin ServerConnect(Server|127.0.0.28|PORT)
   -0.5 log INFO  Plugin ServerConnect(Server|127.0.0.29|PORT)
   -0.5 log INFO  Plugin ServerConnect(Server|ircs://127.0.0.1|PORT)
-  -0.5 log INFO  Plugin ServerConnect(Server|ircs://127.0.0.32|PORT)
   -0.5 log INFO  Plugin ServerConnect(Server|ircs://127.0.0.33|PORT)
-  -0.5 log INFO  Plugin ServerConnect(Server|127.0.0.34|PORT)
   -0.5 log INFO  Plugin ServerConnect(Server|127.0.0.35|PORT)
+  -0.3 log INFO  Plugin ServerConnect(Server|ircs://127.0.0.32|PORT)
+  -0.3 log INFO  Plugin ServerConnect(Server|127.0.0.34|PORT)
+  -0.3 log INFO  IrcConnection StartRun(Server|ircs://127.0.0.32|PORT)
+  -0.3 log INFO  XdccClient connecting Server|ircs://127.0.0.32|PORT using TLS
+  -0.3 log INFO  IrcConnection StartRun(Server|127.0.0.34|PORT)
+  -0.3 log INFO  XdccClient connecting Server|127.0.0.34|PORT
+  -0.3 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.34:PORT
+  -0.3 log INFO  XdccClient connection stopped Server|127.0.0.34|PORT
+  -0.3 log INFO  IrcConnection StopRun(Server|127.0.0.34|PORT)
+  -0.3 log INFO  Plugin ServerDisconnected(Server|127.0.0.34|PORT)
+  -0.3 log INFO  Plugin ServerReconnect(Server|127.0.0.34|PORT) in 15 seconds
+  -0.3 log ERROR CertificateValidation Validate() Certificate validation for 127.0.0.32 (127.0.0.32) failed:; Certificate Validation is Enabled (Settings \u203a General \u203a Security)
+  -0.3 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.32:PORT
+  -0.3 log INFO  XdccClient connection stopped Server|ircs://127.0.0.32|PORT
+  -0.3 log INFO  IrcConnection StopRun(Server|ircs://127.0.0.32|PORT)
+  -0.3 log INFO  Plugin ServerDisconnected(Server|ircs://127.0.0.32|PORT)
+  -0.3 log INFO  Plugin ServerReconnect(Server|ircs://127.0.0.32|PORT) in 15 seconds
    0.0 life connection 1
    0.0 services connection 1
    0.0 collision connection 1
@@ -98,12 +113,8 @@
    0.5 log INFO  XdccClient connecting Server|127.0.0.29|PORT
    0.5 log INFO  IrcConnection StartRun(Server|ircs://127.0.0.1|PORT)
    0.5 log INFO  XdccClient connecting Server|ircs://127.0.0.1|PORT using TLS
-   0.5 log INFO  IrcConnection StartRun(Server|ircs://127.0.0.32|PORT)
-   0.5 log INFO  XdccClient connecting Server|ircs://127.0.0.32|PORT using TLS
    0.5 log INFO  IrcConnection StartRun(Server|ircs://127.0.0.33|PORT)
    0.5 log INFO  XdccClient connecting Server|ircs://127.0.0.33|PORT using TLS
-   0.5 log INFO  IrcConnection StartRun(Server|127.0.0.34|PORT)
-   0.5 log INFO  XdccClient connecting Server|127.0.0.34|PORT
    0.5 log INFO  IrcConnection StartRun(Server|127.0.0.35|PORT)
    0.5 log INFO  XdccClient connecting Server|127.0.0.35|PORT
    0.5 log INFO  XdccClient connected Server|127.0.0.20|PORT
@@ -116,19 +127,8 @@
    0.5 log INFO  XdccClient connected Server|127.0.0.27|PORT
    0.5 log INFO  XdccClient connected Server|127.0.0.28|PORT
    0.5 log INFO  XdccClient connected Server|127.0.0.29|PORT
-   0.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.34:PORT
-   0.5 log INFO  XdccClient connection stopped Server|127.0.0.34|PORT
-   0.5 log INFO  IrcConnection StopRun(Server|127.0.0.34|PORT)
-   0.5 log INFO  Plugin ServerDisconnected(Server|127.0.0.34|PORT)
-   0.5 log INFO  Plugin ServerReconnect(Server|127.0.0.34|PORT) in 15 seconds
    0.5 log INFO  XdccClient connected Server|127.0.0.35|PORT
    0.5 log INFO  XdccClient connected Server|ircs://127.0.0.1|PORT
-   0.5 log ERROR CertificateValidation Validate() Certificate validation for 127.0.0.32 (127.0.0.32) failed:; Certificate Validation is Enabled (Settings \u203a General \u203a Security)
-   0.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.32:PORT
-   0.5 log INFO  XdccClient connection stopped Server|ircs://127.0.0.32|PORT
-   0.5 log INFO  IrcConnection StopRun(Server|ircs://127.0.0.32|PORT)
-   0.5 log INFO  Plugin ServerDisconnected(Server|ircs://127.0.0.32|PORT)
-   0.5 log INFO  Plugin ServerReconnect(Server|ircs://127.0.0.32|PORT) in 15 seconds
    0.5 log INFO  XdccClient connected Server|ircs://127.0.0.33|PORT
    0.5 log INFO  XdccClient joined Channel|#marks
    0.5 log INFO  XdccClient joined Channel|#one
@@ -227,10 +227,10 @@
    5.5 log INFO  AParser Parse() received version reply from lab-other: iroffer-dinoex 3.30 
    5.5 log INFO  IrcConnection XdccList(lab-other, XDCC HELP) adding
    5.5 life WHO LAB-QUIT
+   5.7 log INFO  Plugin ServerDisconnect(Server|127.0.0.34|PORT)
    6.0 asks JOIN #more
    6.2 asks MODE #more
    6.4 asks WHO #more
-   6.5 log ERROR Plugin ServerDisconnect(Server|127.0.0.34|PORT) is not in the list
    6.5 log INFO  AParser Parse() message from Bot|LAB-KNOWN|255.255.255.255: For more files you can JOIN #more
    6.5 log INFO  IrcConnection JoinChannel(#more)
    6.6 asks MODE #more +b
@@ -247,16 +247,16 @@
    7.5 log INFO  XdccClient JoinChannelsFromBot(Bot|LAB-KNOWN|255.255.255.255)
    7.5 log INFO  XdccClient joined Channel|#sw1
    7.6 switched MODE #sw1 +b
+   7.7 log INFO  Plugin ServerConnect(Server|127.0.0.34|PORT)
+   7.7 log INFO  IrcConnection StartRun(Server|127.0.0.34|PORT)
+   7.7 log INFO  XdccClient connecting Server|127.0.0.34|PORT
+   7.7 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.34:PORT
+   7.7 log INFO  XdccClient connection stopped Server|127.0.0.34|PORT
+   7.7 log INFO  IrcConnection StopRun(Server|127.0.0.34|PORT)
+   7.7 log INFO  Plugin ServerDisconnected(Server|127.0.0.34|PORT)
+   7.7 log INFO  Plugin ServerReconnect(Server|127.0.0.34|PORT) in 15 seconds
    8.2 life JOIN #three
    8.4 life MODE #three
-   8.5 log INFO  Plugin ServerConnect(Server|127.0.0.34|PORT)
-   8.5 log INFO  IrcConnection StartRun(Server|127.0.0.34|PORT)
-   8.5 log INFO  XdccClient connecting Server|127.0.0.34|PORT
-   8.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.34:PORT
-   8.5 log INFO  XdccClient connection stopped Server|127.0.0.34|PORT
-   8.5 log INFO  IrcConnection StopRun(Server|127.0.0.34|PORT)
-   8.5 log INFO  Plugin ServerDisconnected(Server|127.0.0.34|PORT)
-   8.5 log INFO  Plugin ServerReconnect(Server|127.0.0.34|PORT) in 15 seconds
    8.6 life WHO #three
    8.8 life MODE #three +e
    9.0 switched JOIN #sw3
@@ -302,26 +302,18 @@
   14.5 log INFO  Plugin ServerDisconnected(Server|127.0.0.29|PORT)
   14.5 log INFO  XdccClient joined Channel|#one
   14.6 life MODE #one +e
+  14.7 log INFO  Plugin ServerConnect(Server|ircs://127.0.0.32|PORT)
+  14.7 log INFO  IrcConnection StartRun(Server|ircs://127.0.0.32|PORT)
+  14.7 log INFO  XdccClient connecting Server|ircs://127.0.0.32|PORT using TLS
+  14.7 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.32:PORT
+  14.7 log INFO  XdccClient connection stopped Server|ircs://127.0.0.32|PORT
+  14.7 log INFO  IrcConnection StopRun(Server|ircs://127.0.0.32|PORT)
+  14.7 log INFO  Plugin ServerDisconnected(Server|ircs://127.0.0.32|PORT)
+  14.7 log INFO  Plugin ServerReconnect(Server|ircs://127.0.0.32|PORT) in 30 seconds
   14.8 life MODE #one +I
   15.0 services NickServ register s3cret-word lab@lab.test
   15.0 life MODE #one +b
-  15.5 log INFO  Plugin ServerConnect(Server|127.0.0.34|PORT)
-  15.5 log INFO  IrcConnection StartRun(Server|127.0.0.34|PORT)
-  15.5 log INFO  XdccClient connecting Server|127.0.0.34|PORT
-  15.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.34:PORT
-  15.5 log INFO  XdccClient connection stopped Server|127.0.0.34|PORT
-  15.5 log INFO  IrcConnection StopRun(Server|127.0.0.34|PORT)
-  15.5 log INFO  Plugin ServerDisconnected(Server|127.0.0.34|PORT)
-  15.5 log INFO  Plugin ServerReconnect(Server|127.0.0.34|PORT) in 15 seconds
   15.5 log INFO  IrcConnection WriteLine(NickServ [credentials redacted])
-  15.5 log INFO  Plugin ServerConnect(Server|ircs://127.0.0.32|PORT)
-  15.5 log INFO  IrcConnection StartRun(Server|ircs://127.0.0.32|PORT)
-  15.5 log INFO  XdccClient connecting Server|ircs://127.0.0.32|PORT using TLS
-  15.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.32:PORT
-  15.5 log INFO  XdccClient connection stopped Server|ircs://127.0.0.32|PORT
-  15.5 log INFO  IrcConnection StopRun(Server|ircs://127.0.0.32|PORT)
-  15.5 log INFO  Plugin ServerDisconnected(Server|ircs://127.0.0.32|PORT)
-  15.5 log INFO  Plugin ServerReconnect(Server|ircs://127.0.0.32|PORT) in 15 seconds
   16.5 log ERROR AParser password is unsecure
   17.0 drops connection 2
   17.0 drops NICK xglab
@@ -379,6 +371,14 @@
   22.0 services NickServ IDENTIFY s3cret-word
   22.5 log ERROR AParser nick or email already used
   22.5 log INFO  IrcConnection WriteLine(NickServ [credentials redacted])
+  22.7 log INFO  Plugin ServerConnect(Server|127.0.0.34|PORT)
+  22.7 log INFO  IrcConnection StartRun(Server|127.0.0.34|PORT)
+  22.7 log INFO  XdccClient connecting Server|127.0.0.34|PORT
+  22.7 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.34:PORT
+  22.7 log INFO  XdccClient connection stopped Server|127.0.0.34|PORT
+  22.7 log INFO  IrcConnection StopRun(Server|127.0.0.34|PORT)
+  22.7 log INFO  Plugin ServerDisconnected(Server|127.0.0.34|PORT)
+  22.7 log INFO  Plugin ServerReconnect(Server|127.0.0.34|PORT) in 30 seconds
   24.0 added connection 1
   24.0 added NICK xglab
   24.0 added USER xglab 0 * :xglab
@@ -418,22 +418,6 @@
   29.5 log INFO  XdccClient connected Server|127.0.0.25|PORT
   29.5 log INFO  XdccClient joined Channel|#drops
   29.6 drops MODE #drops +b
-  30.5 log INFO  Plugin ServerConnect(Server|127.0.0.34|PORT)
-  30.5 log INFO  IrcConnection StartRun(Server|127.0.0.34|PORT)
-  30.5 log INFO  XdccClient connecting Server|127.0.0.34|PORT
-  30.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.34:PORT
-  30.5 log INFO  XdccClient connection stopped Server|127.0.0.34|PORT
-  30.5 log INFO  IrcConnection StopRun(Server|127.0.0.34|PORT)
-  30.5 log INFO  Plugin ServerDisconnected(Server|127.0.0.34|PORT)
-  30.5 log INFO  Plugin ServerReconnect(Server|127.0.0.34|PORT) in 15 seconds
-  30.5 log INFO  Plugin ServerConnect(Server|ircs://127.0.0.32|PORT)
-  30.5 log INFO  IrcConnection StartRun(Server|ircs://127.0.0.32|PORT)
-  30.5 log INFO  XdccClient connecting Server|ircs://127.0.0.32|PORT using TLS
-  30.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.32:PORT
-  30.5 log INFO  XdccClient connection stopped Server|ircs://127.0.0.32|PORT
-  30.5 log INFO  IrcConnection StopRun(Server|ircs://127.0.0.32|PORT)
-  30.5 log INFO  Plugin ServerDisconnected(Server|ircs://127.0.0.32|PORT)
-  30.5 log INFO  Plugin ServerReconnect(Server|ircs://127.0.0.32|PORT) in 15 seconds
   39.5 log INFO  IrcConnection AskForVersion(LAB-HERE)
   39.9 life PRIVMSG LAB-HERE :\u0001VERSION\u0001
   40.0 drops end 3
@@ -455,89 +439,41 @@
   40.6 drops MODE #drops +b
   44.5 log INFO  IrcConnection TriggerXdccListRun(LAB-LIST, XDCC SEND LIST)
   44.5 log INFO  IrcConnection TriggerXdccListRun(LAB-LIST) removing entry
+  44.7 log INFO  Plugin ServerConnect(Server|ircs://127.0.0.32|PORT)
+  44.7 log INFO  IrcConnection StartRun(Server|ircs://127.0.0.32|PORT)
+  44.7 log INFO  XdccClient connecting Server|ircs://127.0.0.32|PORT using TLS
+  44.7 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.32:PORT
+  44.7 log INFO  XdccClient connection stopped Server|ircs://127.0.0.32|PORT
+  44.7 log INFO  IrcConnection StopRun(Server|ircs://127.0.0.32|PORT)
+  44.7 log INFO  Plugin ServerDisconnected(Server|ircs://127.0.0.32|PORT)
+  44.7 log INFO  Plugin ServerReconnect(Server|ircs://127.0.0.32|PORT) in 60 seconds
   44.9 asks PRIVMSG LAB-LIST :XDCC SEND LIST
-  45.5 log INFO  Plugin ServerConnect(Server|127.0.0.34|PORT)
-  45.5 log INFO  IrcConnection StartRun(Server|127.0.0.34|PORT)
-  45.5 log INFO  XdccClient connecting Server|127.0.0.34|PORT
-  45.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.34:PORT
-  45.5 log INFO  XdccClient connection stopped Server|127.0.0.34|PORT
-  45.5 log INFO  IrcConnection StopRun(Server|127.0.0.34|PORT)
-  45.5 log INFO  Plugin ServerDisconnected(Server|127.0.0.34|PORT)
-  45.5 log INFO  Plugin ServerReconnect(Server|127.0.0.34|PORT) in 15 seconds
-  45.5 log INFO  Plugin ServerConnect(Server|ircs://127.0.0.32|PORT)
-  45.5 log INFO  IrcConnection StartRun(Server|ircs://127.0.0.32|PORT)
-  45.5 log INFO  XdccClient connecting Server|ircs://127.0.0.32|PORT using TLS
-  45.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.32:PORT
-  45.5 log INFO  XdccClient connection stopped Server|ircs://127.0.0.32|PORT
-  45.5 log INFO  IrcConnection StopRun(Server|ircs://127.0.0.32|PORT)
-  45.5 log INFO  Plugin ServerDisconnected(Server|ircs://127.0.0.32|PORT)
-  45.5 log INFO  Plugin ServerReconnect(Server|ircs://127.0.0.32|PORT) in 15 seconds
+  52.7 log INFO  Plugin ServerConnect(Server|127.0.0.34|PORT)
+  52.7 log INFO  IrcConnection StartRun(Server|127.0.0.34|PORT)
+  52.7 log INFO  XdccClient connecting Server|127.0.0.34|PORT
+  52.7 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.34:PORT
+  52.7 log INFO  XdccClient connection stopped Server|127.0.0.34|PORT
+  52.7 log INFO  IrcConnection StopRun(Server|127.0.0.34|PORT)
+  52.7 log INFO  Plugin ServerDisconnected(Server|127.0.0.34|PORT)
+  52.7 log INFO  Plugin ServerReconnect(Server|127.0.0.34|PORT) in 60 seconds
   54.5 log INFO  IrcConnection AskForVersion(LAB-VOICE)
   54.9 life PRIVMSG LAB-VOICE :\u0001VERSION\u0001
-  60.5 log INFO  Plugin ServerConnect(Server|127.0.0.34|PORT)
-  60.5 log INFO  IrcConnection StartRun(Server|127.0.0.34|PORT)
-  60.5 log INFO  XdccClient connecting Server|127.0.0.34|PORT
-  60.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.34:PORT
-  60.5 log INFO  XdccClient connection stopped Server|127.0.0.34|PORT
-  60.5 log INFO  IrcConnection StopRun(Server|127.0.0.34|PORT)
-  60.5 log INFO  Plugin ServerDisconnected(Server|127.0.0.34|PORT)
-  60.5 log INFO  Plugin ServerReconnect(Server|127.0.0.34|PORT) in 15 seconds
-  60.5 log INFO  Plugin ServerConnect(Server|ircs://127.0.0.32|PORT)
-  60.5 log INFO  IrcConnection StartRun(Server|ircs://127.0.0.32|PORT)
-  60.5 log INFO  XdccClient connecting Server|ircs://127.0.0.32|PORT using TLS
-  60.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.32:PORT
-  60.5 log INFO  XdccClient connection stopped Server|ircs://127.0.0.32|PORT
-  60.5 log INFO  IrcConnection StopRun(Server|ircs://127.0.0.32|PORT)
-  60.5 log INFO  Plugin ServerDisconnected(Server|ircs://127.0.0.32|PORT)
-  60.5 log INFO  Plugin ServerReconnect(Server|ircs://127.0.0.32|PORT) in 15 seconds
-  75.5 log INFO  Plugin ServerConnect(Server|127.0.0.34|PORT)
-  75.5 log INFO  IrcConnection StartRun(Server|127.0.0.34|PORT)
-  75.5 log INFO  XdccClient connecting Server|127.0.0.34|PORT
-  75.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.34:PORT
-  75.5 log INFO  XdccClient connection stopped Server|127.0.0.34|PORT
-  75.5 log INFO  IrcConnection StopRun(Server|127.0.0.34|PORT)
-  75.5 log INFO  Plugin ServerDisconnected(Server|127.0.0.34|PORT)
-  75.5 log INFO  Plugin ServerReconnect(Server|127.0.0.34|PORT) in 15 seconds
-  75.5 log INFO  Plugin ServerConnect(Server|ircs://127.0.0.32|PORT)
-  75.5 log INFO  IrcConnection StartRun(Server|ircs://127.0.0.32|PORT)
-  75.5 log INFO  XdccClient connecting Server|ircs://127.0.0.32|PORT using TLS
-  75.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.32:PORT
-  75.5 log INFO  XdccClient connection stopped Server|ircs://127.0.0.32|PORT
-  75.5 log INFO  IrcConnection StopRun(Server|ircs://127.0.0.32|PORT)
-  75.5 log INFO  Plugin ServerDisconnected(Server|ircs://127.0.0.32|PORT)
-  75.5 log INFO  Plugin ServerReconnect(Server|ircs://127.0.0.32|PORT) in 15 seconds
-  90.5 log INFO  Plugin ServerConnect(Server|127.0.0.34|PORT)
-  90.5 log INFO  IrcConnection StartRun(Server|127.0.0.34|PORT)
-  90.5 log INFO  XdccClient connecting Server|127.0.0.34|PORT
-  90.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.34:PORT
-  90.5 log INFO  XdccClient connection stopped Server|127.0.0.34|PORT
-  90.5 log INFO  IrcConnection StopRun(Server|127.0.0.34|PORT)
-  90.5 log INFO  Plugin ServerDisconnected(Server|127.0.0.34|PORT)
-  90.5 log INFO  Plugin ServerReconnect(Server|127.0.0.34|PORT) in 15 seconds
-  90.5 log INFO  Plugin ServerConnect(Server|ircs://127.0.0.32|PORT)
-  90.5 log INFO  IrcConnection StartRun(Server|ircs://127.0.0.32|PORT)
-  90.5 log INFO  XdccClient connecting Server|ircs://127.0.0.32|PORT using TLS
-  90.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.32:PORT
-  90.5 log INFO  XdccClient connection stopped Server|ircs://127.0.0.32|PORT
-  90.5 log INFO  IrcConnection StopRun(Server|ircs://127.0.0.32|PORT)
-  90.5 log INFO  Plugin ServerDisconnected(Server|ircs://127.0.0.32|PORT)
-  90.5 log INFO  Plugin ServerReconnect(Server|ircs://127.0.0.32|PORT) in 15 seconds
- 105.5 log INFO  Plugin ServerConnect(Server|127.0.0.34|PORT)
- 105.5 log INFO  IrcConnection StartRun(Server|127.0.0.34|PORT)
- 105.5 log INFO  XdccClient connecting Server|127.0.0.34|PORT
- 105.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.34:PORT
- 105.5 log INFO  XdccClient connection stopped Server|127.0.0.34|PORT
- 105.5 log INFO  IrcConnection StopRun(Server|127.0.0.34|PORT)
- 105.5 log INFO  Plugin ServerDisconnected(Server|127.0.0.34|PORT)
- 105.5 log INFO  Plugin ServerReconnect(Server|127.0.0.34|PORT) in 15 seconds
- 105.5 log INFO  Plugin ServerConnect(Server|ircs://127.0.0.32|PORT)
- 105.5 log INFO  IrcConnection StartRun(Server|ircs://127.0.0.32|PORT)
- 105.5 log INFO  XdccClient connecting Server|ircs://127.0.0.32|PORT using TLS
- 105.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.32:PORT
- 105.5 log INFO  XdccClient connection stopped Server|ircs://127.0.0.32|PORT
- 105.5 log INFO  IrcConnection StopRun(Server|ircs://127.0.0.32|PORT)
- 105.5 log INFO  Plugin ServerDisconnected(Server|ircs://127.0.0.32|PORT)
- 105.5 log INFO  Plugin ServerReconnect(Server|ircs://127.0.0.32|PORT) in 15 seconds
+ 104.7 log INFO  Plugin ServerConnect(Server|ircs://127.0.0.32|PORT)
+ 104.7 log INFO  IrcConnection StartRun(Server|ircs://127.0.0.32|PORT)
+ 104.7 log INFO  XdccClient connecting Server|ircs://127.0.0.32|PORT using TLS
+ 104.7 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.32:PORT
+ 104.7 log INFO  XdccClient connection stopped Server|ircs://127.0.0.32|PORT
+ 104.7 log INFO  IrcConnection StopRun(Server|ircs://127.0.0.32|PORT)
+ 104.7 log INFO  Plugin ServerDisconnected(Server|ircs://127.0.0.32|PORT)
+ 104.7 log INFO  Plugin ServerReconnect(Server|ircs://127.0.0.32|PORT) in 120 seconds
+ 112.7 log INFO  Plugin ServerConnect(Server|127.0.0.34|PORT)
+ 112.7 log INFO  IrcConnection StartRun(Server|127.0.0.34|PORT)
+ 112.7 log INFO  XdccClient connecting Server|127.0.0.34|PORT
+ 112.7 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.34:PORT
+ 112.7 log INFO  XdccClient connection stopped Server|127.0.0.34|PORT
+ 112.7 log INFO  IrcConnection StopRun(Server|127.0.0.34|PORT)
+ 112.7 log INFO  Plugin ServerDisconnected(Server|127.0.0.34|PORT)
+ 112.7 log INFO  Plugin ServerReconnect(Server|127.0.0.34|PORT) in 120 seconds
  120.0 life PING 127.0.0.20
  120.0 services PING 127.0.0.21
  120.0 collision PING 127.0.0.22
@@ -549,137 +485,25 @@
  120.0 requests PING 127.0.0.35
  120.0 own-tls PING 127.0.0.1
  120.0 valid PING 127.0.0.33
- 120.5 log INFO  Plugin ServerConnect(Server|127.0.0.34|PORT)
- 120.5 log INFO  IrcConnection StartRun(Server|127.0.0.34|PORT)
- 120.5 log INFO  XdccClient connecting Server|127.0.0.34|PORT
- 120.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.34:PORT
- 120.5 log INFO  XdccClient connection stopped Server|127.0.0.34|PORT
- 120.5 log INFO  IrcConnection StopRun(Server|127.0.0.34|PORT)
- 120.5 log INFO  Plugin ServerDisconnected(Server|127.0.0.34|PORT)
- 120.5 log INFO  Plugin ServerReconnect(Server|127.0.0.34|PORT) in 15 seconds
- 120.5 log INFO  Plugin ServerConnect(Server|ircs://127.0.0.32|PORT)
- 120.5 log INFO  IrcConnection StartRun(Server|ircs://127.0.0.32|PORT)
- 120.5 log INFO  XdccClient connecting Server|ircs://127.0.0.32|PORT using TLS
- 120.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.32:PORT
- 120.5 log INFO  XdccClient connection stopped Server|ircs://127.0.0.32|PORT
- 120.5 log INFO  IrcConnection StopRun(Server|ircs://127.0.0.32|PORT)
- 120.5 log INFO  Plugin ServerDisconnected(Server|ircs://127.0.0.32|PORT)
- 120.5 log INFO  Plugin ServerReconnect(Server|ircs://127.0.0.32|PORT) in 15 seconds
- 135.5 log INFO  Plugin ServerConnect(Server|127.0.0.34|PORT)
- 135.5 log INFO  IrcConnection StartRun(Server|127.0.0.34|PORT)
- 135.5 log INFO  XdccClient connecting Server|127.0.0.34|PORT
- 135.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.34:PORT
- 135.5 log INFO  XdccClient connection stopped Server|127.0.0.34|PORT
- 135.5 log INFO  IrcConnection StopRun(Server|127.0.0.34|PORT)
- 135.5 log INFO  Plugin ServerDisconnected(Server|127.0.0.34|PORT)
- 135.5 log INFO  Plugin ServerReconnect(Server|127.0.0.34|PORT) in 15 seconds
- 135.5 log INFO  Plugin ServerConnect(Server|ircs://127.0.0.32|PORT)
- 135.5 log INFO  IrcConnection StartRun(Server|ircs://127.0.0.32|PORT)
- 135.5 log INFO  XdccClient connecting Server|ircs://127.0.0.32|PORT using TLS
- 135.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.32:PORT
- 135.5 log INFO  XdccClient connection stopped Server|ircs://127.0.0.32|PORT
- 135.5 log INFO  IrcConnection StopRun(Server|ircs://127.0.0.32|PORT)
- 135.5 log INFO  Plugin ServerDisconnected(Server|ircs://127.0.0.32|PORT)
- 135.5 log INFO  Plugin ServerReconnect(Server|ircs://127.0.0.32|PORT) in 15 seconds
  138.0 switched PING 127.0.0.29
  144.0 added PING 127.0.0.30
- 150.5 log INFO  Plugin ServerConnect(Server|127.0.0.34|PORT)
- 150.5 log INFO  IrcConnection StartRun(Server|127.0.0.34|PORT)
- 150.5 log INFO  XdccClient connecting Server|127.0.0.34|PORT
- 150.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.34:PORT
- 150.5 log INFO  XdccClient connection stopped Server|127.0.0.34|PORT
- 150.5 log INFO  IrcConnection StopRun(Server|127.0.0.34|PORT)
- 150.5 log INFO  Plugin ServerDisconnected(Server|127.0.0.34|PORT)
- 150.5 log INFO  Plugin ServerReconnect(Server|127.0.0.34|PORT) in 15 seconds
- 150.5 log INFO  Plugin ServerConnect(Server|ircs://127.0.0.32|PORT)
- 150.5 log INFO  IrcConnection StartRun(Server|ircs://127.0.0.32|PORT)
- 150.5 log INFO  XdccClient connecting Server|ircs://127.0.0.32|PORT using TLS
- 150.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.32:PORT
- 150.5 log INFO  XdccClient connection stopped Server|ircs://127.0.0.32|PORT
- 150.5 log INFO  IrcConnection StopRun(Server|ircs://127.0.0.32|PORT)
- 150.5 log INFO  Plugin ServerDisconnected(Server|ircs://127.0.0.32|PORT)
- 150.5 log INFO  Plugin ServerReconnect(Server|ircs://127.0.0.32|PORT) in 15 seconds
  160.0 drops PING 127.0.0.25
- 165.5 log INFO  Plugin ServerConnect(Server|127.0.0.34|PORT)
- 165.5 log INFO  IrcConnection StartRun(Server|127.0.0.34|PORT)
- 165.5 log INFO  XdccClient connecting Server|127.0.0.34|PORT
- 165.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.34:PORT
- 165.5 log INFO  XdccClient connection stopped Server|127.0.0.34|PORT
- 165.5 log INFO  IrcConnection StopRun(Server|127.0.0.34|PORT)
- 165.5 log INFO  Plugin ServerDisconnected(Server|127.0.0.34|PORT)
- 165.5 log INFO  Plugin ServerReconnect(Server|127.0.0.34|PORT) in 15 seconds
- 165.5 log INFO  Plugin ServerConnect(Server|ircs://127.0.0.32|PORT)
- 165.5 log INFO  IrcConnection StartRun(Server|ircs://127.0.0.32|PORT)
- 165.5 log INFO  XdccClient connecting Server|ircs://127.0.0.32|PORT using TLS
- 165.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.32:PORT
- 165.5 log INFO  XdccClient connection stopped Server|ircs://127.0.0.32|PORT
- 165.5 log INFO  IrcConnection StopRun(Server|ircs://127.0.0.32|PORT)
- 165.5 log INFO  Plugin ServerDisconnected(Server|ircs://127.0.0.32|PORT)
- 165.5 log INFO  Plugin ServerReconnect(Server|ircs://127.0.0.32|PORT) in 15 seconds
- 180.5 log INFO  Plugin ServerConnect(Server|127.0.0.34|PORT)
- 180.5 log INFO  IrcConnection StartRun(Server|127.0.0.34|PORT)
- 180.5 log INFO  XdccClient connecting Server|127.0.0.34|PORT
- 180.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.34:PORT
- 180.5 log INFO  XdccClient connection stopped Server|127.0.0.34|PORT
- 180.5 log INFO  IrcConnection StopRun(Server|127.0.0.34|PORT)
- 180.5 log INFO  Plugin ServerDisconnected(Server|127.0.0.34|PORT)
- 180.5 log INFO  Plugin ServerReconnect(Server|127.0.0.34|PORT) in 15 seconds
- 180.5 log INFO  Plugin ServerConnect(Server|ircs://127.0.0.32|PORT)
- 180.5 log INFO  IrcConnection StartRun(Server|ircs://127.0.0.32|PORT)
- 180.5 log INFO  XdccClient connecting Server|ircs://127.0.0.32|PORT using TLS
- 180.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.32:PORT
- 180.5 log INFO  XdccClient connection stopped Server|ircs://127.0.0.32|PORT
- 180.5 log INFO  IrcConnection StopRun(Server|ircs://127.0.0.32|PORT)
- 180.5 log INFO  Plugin ServerDisconnected(Server|ircs://127.0.0.32|PORT)
- 180.5 log INFO  Plugin ServerReconnect(Server|ircs://127.0.0.32|PORT) in 15 seconds
- 195.5 log INFO  Plugin ServerConnect(Server|127.0.0.34|PORT)
- 195.5 log INFO  IrcConnection StartRun(Server|127.0.0.34|PORT)
- 195.5 log INFO  XdccClient connecting Server|127.0.0.34|PORT
- 195.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.34:PORT
- 195.5 log INFO  XdccClient connection stopped Server|127.0.0.34|PORT
- 195.5 log INFO  IrcConnection StopRun(Server|127.0.0.34|PORT)
- 195.5 log INFO  Plugin ServerDisconnected(Server|127.0.0.34|PORT)
- 195.5 log INFO  Plugin ServerReconnect(Server|127.0.0.34|PORT) in 15 seconds
- 195.5 log INFO  Plugin ServerConnect(Server|ircs://127.0.0.32|PORT)
- 195.5 log INFO  IrcConnection StartRun(Server|ircs://127.0.0.32|PORT)
- 195.5 log INFO  XdccClient connecting Server|ircs://127.0.0.32|PORT using TLS
- 195.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.32:PORT
- 195.5 log INFO  XdccClient connection stopped Server|ircs://127.0.0.32|PORT
- 195.5 log INFO  IrcConnection StopRun(Server|ircs://127.0.0.32|PORT)
- 195.5 log INFO  Plugin ServerDisconnected(Server|ircs://127.0.0.32|PORT)
- 195.5 log INFO  Plugin ServerReconnect(Server|ircs://127.0.0.32|PORT) in 15 seconds
- 210.5 log INFO  Plugin ServerConnect(Server|127.0.0.34|PORT)
- 210.5 log INFO  IrcConnection StartRun(Server|127.0.0.34|PORT)
- 210.5 log INFO  XdccClient connecting Server|127.0.0.34|PORT
- 210.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.34:PORT
- 210.5 log INFO  XdccClient connection stopped Server|127.0.0.34|PORT
- 210.5 log INFO  IrcConnection StopRun(Server|127.0.0.34|PORT)
- 210.5 log INFO  Plugin ServerDisconnected(Server|127.0.0.34|PORT)
- 210.5 log INFO  Plugin ServerReconnect(Server|127.0.0.34|PORT) in 15 seconds
- 210.5 log INFO  Plugin ServerConnect(Server|ircs://127.0.0.32|PORT)
- 210.5 log INFO  IrcConnection StartRun(Server|ircs://127.0.0.32|PORT)
- 210.5 log INFO  XdccClient connecting Server|ircs://127.0.0.32|PORT using TLS
- 210.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.32:PORT
- 210.5 log INFO  XdccClient connection stopped Server|ircs://127.0.0.32|PORT
- 210.5 log INFO  IrcConnection StopRun(Server|ircs://127.0.0.32|PORT)
- 210.5 log INFO  Plugin ServerDisconnected(Server|ircs://127.0.0.32|PORT)
- 210.5 log INFO  Plugin ServerReconnect(Server|ircs://127.0.0.32|PORT) in 15 seconds
- 225.5 log INFO  Plugin ServerConnect(Server|127.0.0.34|PORT)
- 225.5 log INFO  IrcConnection StartRun(Server|127.0.0.34|PORT)
- 225.5 log INFO  XdccClient connecting Server|127.0.0.34|PORT
- 225.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.34:PORT
- 225.5 log INFO  XdccClient connection stopped Server|127.0.0.34|PORT
- 225.5 log INFO  IrcConnection StopRun(Server|127.0.0.34|PORT)
- 225.5 log INFO  Plugin ServerDisconnected(Server|127.0.0.34|PORT)
- 225.5 log INFO  Plugin ServerReconnect(Server|127.0.0.34|PORT) in 15 seconds
- 225.5 log INFO  Plugin ServerConnect(Server|ircs://127.0.0.32|PORT)
- 225.5 log INFO  IrcConnection StartRun(Server|ircs://127.0.0.32|PORT)
- 225.5 log INFO  XdccClient connecting Server|ircs://127.0.0.32|PORT using TLS
- 225.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.32:PORT
- 225.5 log INFO  XdccClient connection stopped Server|ircs://127.0.0.32|PORT
- 225.5 log INFO  IrcConnection StopRun(Server|ircs://127.0.0.32|PORT)
- 225.5 log INFO  Plugin ServerDisconnected(Server|ircs://127.0.0.32|PORT)
- 225.5 log INFO  Plugin ServerReconnect(Server|ircs://127.0.0.32|PORT) in 15 seconds
+ 224.7 log INFO  Plugin ServerConnect(Server|ircs://127.0.0.32|PORT)
+ 224.7 log INFO  IrcConnection StartRun(Server|ircs://127.0.0.32|PORT)
+ 224.7 log INFO  XdccClient connecting Server|ircs://127.0.0.32|PORT using TLS
+ 224.7 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.32:PORT
+ 224.7 log INFO  XdccClient connection stopped Server|ircs://127.0.0.32|PORT
+ 224.7 log INFO  IrcConnection StopRun(Server|ircs://127.0.0.32|PORT)
+ 224.7 log INFO  Plugin ServerDisconnected(Server|ircs://127.0.0.32|PORT)
+ 224.7 log INFO  Plugin ServerReconnect(Server|ircs://127.0.0.32|PORT) in 240 seconds
+ 232.7 log INFO  Plugin ServerConnect(Server|127.0.0.34|PORT)
+ 232.7 log INFO  IrcConnection StartRun(Server|127.0.0.34|PORT)
+ 232.7 log INFO  XdccClient connecting Server|127.0.0.34|PORT
+ 232.7 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.34:PORT
+ 232.7 log INFO  XdccClient connection stopped Server|127.0.0.34|PORT
+ 232.7 log INFO  IrcConnection StopRun(Server|127.0.0.34|PORT)
+ 232.7 log INFO  Plugin ServerDisconnected(Server|127.0.0.34|PORT)
+ 232.7 log INFO  Plugin ServerReconnect(Server|127.0.0.34|PORT) in 240 seconds
  240.0 life PING 127.0.0.20
  240.0 services PING 127.0.0.21
  240.0 collision PING 127.0.0.22
@@ -691,22 +515,6 @@
  240.0 requests PING 127.0.0.35
  240.0 own-tls PING 127.0.0.1
  240.0 valid PING 127.0.0.33
- 240.5 log INFO  Plugin ServerConnect(Server|127.0.0.34|PORT)
- 240.5 log INFO  IrcConnection StartRun(Server|127.0.0.34|PORT)
- 240.5 log INFO  XdccClient connecting Server|127.0.0.34|PORT
- 240.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.34:PORT
- 240.5 log INFO  XdccClient connection stopped Server|127.0.0.34|PORT
- 240.5 log INFO  IrcConnection StopRun(Server|127.0.0.34|PORT)
- 240.5 log INFO  Plugin ServerDisconnected(Server|127.0.0.34|PORT)
- 240.5 log INFO  Plugin ServerReconnect(Server|127.0.0.34|PORT) in 15 seconds
- 240.5 log INFO  Plugin ServerConnect(Server|ircs://127.0.0.32|PORT)
- 240.5 log INFO  IrcConnection StartRun(Server|ircs://127.0.0.32|PORT)
- 240.5 log INFO  XdccClient connecting Server|ircs://127.0.0.32|PORT using TLS
- 240.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.32:PORT
- 240.5 log INFO  XdccClient connection stopped Server|ircs://127.0.0.32|PORT
- 240.5 log INFO  IrcConnection StopRun(Server|ircs://127.0.0.32|PORT)
- 240.5 log INFO  Plugin ServerDisconnected(Server|ircs://127.0.0.32|PORT)
- 240.5 log INFO  Plugin ServerReconnect(Server|ircs://127.0.0.32|PORT) in 15 seconds
  244.5 log INFO  IrcConnection RequestFromBot(Bot|LAB-QUEUES|255.255.255.255) requesting packet #1 (LAB-QUEUES.File.mkv)
  244.5 log INFO  IrcConnection RequestFromBot(Bot|LAB-REFUSES|255.255.255.255) requesting packet #1 (LAB-REFUSES.File.mkv)
  244.5 log INFO  AParser Parse() message from Bot|LAB-QUEUES|255.255.255.255: ** All Slots Full, Added you to the main queue (for pack 1 (\"LAB-QUEUES.File.mkv\")) in position 3. To Remove yourself at a later time type \"/MSG LAB-QUEUES XDCC REMOVE 1\".
@@ -714,73 +522,9 @@
  245.1 requests PRIVMSG LAB-REFUSES :XDCC SEND 1
  245.5 log ERROR AParser Parse() XDCC denied from Bot|LAB-REFUSES|255.255.255.255: come back later
  245.5 log INFO  AParser Parse() message from Bot|LAB-REFUSES|255.255.255.255: ** XDCC SEND denied, come back later
- 255.5 log INFO  Plugin ServerConnect(Server|127.0.0.34|PORT)
- 255.5 log INFO  IrcConnection StartRun(Server|127.0.0.34|PORT)
- 255.5 log INFO  XdccClient connecting Server|127.0.0.34|PORT
- 255.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.34:PORT
- 255.5 log INFO  XdccClient connection stopped Server|127.0.0.34|PORT
- 255.5 log INFO  IrcConnection StopRun(Server|127.0.0.34|PORT)
- 255.5 log INFO  Plugin ServerDisconnected(Server|127.0.0.34|PORT)
- 255.5 log INFO  Plugin ServerReconnect(Server|127.0.0.34|PORT) in 15 seconds
- 255.5 log INFO  Plugin ServerConnect(Server|ircs://127.0.0.32|PORT)
- 255.5 log INFO  IrcConnection StartRun(Server|ircs://127.0.0.32|PORT)
- 255.5 log INFO  XdccClient connecting Server|ircs://127.0.0.32|PORT using TLS
- 255.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.32:PORT
- 255.5 log INFO  XdccClient connection stopped Server|ircs://127.0.0.32|PORT
- 255.5 log INFO  IrcConnection StopRun(Server|ircs://127.0.0.32|PORT)
- 255.5 log INFO  Plugin ServerDisconnected(Server|ircs://127.0.0.32|PORT)
- 255.5 log INFO  Plugin ServerReconnect(Server|ircs://127.0.0.32|PORT) in 15 seconds
  258.0 switched PING 127.0.0.29
  264.0 added PING 127.0.0.30
- 270.5 log INFO  Plugin ServerConnect(Server|127.0.0.34|PORT)
- 270.5 log INFO  IrcConnection StartRun(Server|127.0.0.34|PORT)
- 270.5 log INFO  XdccClient connecting Server|127.0.0.34|PORT
- 270.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.34:PORT
- 270.5 log INFO  XdccClient connection stopped Server|127.0.0.34|PORT
- 270.5 log INFO  IrcConnection StopRun(Server|127.0.0.34|PORT)
- 270.5 log INFO  Plugin ServerDisconnected(Server|127.0.0.34|PORT)
- 270.5 log INFO  Plugin ServerReconnect(Server|127.0.0.34|PORT) in 15 seconds
- 270.5 log INFO  Plugin ServerConnect(Server|ircs://127.0.0.32|PORT)
- 270.5 log INFO  IrcConnection StartRun(Server|ircs://127.0.0.32|PORT)
- 270.5 log INFO  XdccClient connecting Server|ircs://127.0.0.32|PORT using TLS
- 270.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.32:PORT
- 270.5 log INFO  XdccClient connection stopped Server|ircs://127.0.0.32|PORT
- 270.5 log INFO  IrcConnection StopRun(Server|ircs://127.0.0.32|PORT)
- 270.5 log INFO  Plugin ServerDisconnected(Server|ircs://127.0.0.32|PORT)
- 270.5 log INFO  Plugin ServerReconnect(Server|ircs://127.0.0.32|PORT) in 15 seconds
  280.0 drops PING 127.0.0.25
- 285.5 log INFO  Plugin ServerConnect(Server|127.0.0.34|PORT)
- 285.5 log INFO  IrcConnection StartRun(Server|127.0.0.34|PORT)
- 285.5 log INFO  XdccClient connecting Server|127.0.0.34|PORT
- 285.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.34:PORT
- 285.5 log INFO  XdccClient connection stopped Server|127.0.0.34|PORT
- 285.5 log INFO  IrcConnection StopRun(Server|127.0.0.34|PORT)
- 285.5 log INFO  Plugin ServerDisconnected(Server|127.0.0.34|PORT)
- 285.5 log INFO  Plugin ServerReconnect(Server|127.0.0.34|PORT) in 15 seconds
- 285.5 log INFO  Plugin ServerConnect(Server|ircs://127.0.0.32|PORT)
- 285.5 log INFO  IrcConnection StartRun(Server|ircs://127.0.0.32|PORT)
- 285.5 log INFO  XdccClient connecting Server|ircs://127.0.0.32|PORT using TLS
- 285.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.32:PORT
- 285.5 log INFO  XdccClient connection stopped Server|ircs://127.0.0.32|PORT
- 285.5 log INFO  IrcConnection StopRun(Server|ircs://127.0.0.32|PORT)
- 285.5 log INFO  Plugin ServerDisconnected(Server|ircs://127.0.0.32|PORT)
- 285.5 log INFO  Plugin ServerReconnect(Server|ircs://127.0.0.32|PORT) in 15 seconds
- 300.5 log INFO  Plugin ServerConnect(Server|127.0.0.34|PORT)
- 300.5 log INFO  IrcConnection StartRun(Server|127.0.0.34|PORT)
- 300.5 log INFO  XdccClient connecting Server|127.0.0.34|PORT
- 300.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.34:PORT
- 300.5 log INFO  XdccClient connection stopped Server|127.0.0.34|PORT
- 300.5 log INFO  IrcConnection StopRun(Server|127.0.0.34|PORT)
- 300.5 log INFO  Plugin ServerDisconnected(Server|127.0.0.34|PORT)
- 300.5 log INFO  Plugin ServerReconnect(Server|127.0.0.34|PORT) in 15 seconds
- 300.5 log INFO  Plugin ServerConnect(Server|ircs://127.0.0.32|PORT)
- 300.5 log INFO  IrcConnection StartRun(Server|ircs://127.0.0.32|PORT)
- 300.5 log INFO  XdccClient connecting Server|ircs://127.0.0.32|PORT using TLS
- 300.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.32:PORT
- 300.5 log INFO  XdccClient connection stopped Server|ircs://127.0.0.32|PORT
- 300.5 log INFO  IrcConnection StopRun(Server|ircs://127.0.0.32|PORT)
- 300.5 log INFO  Plugin ServerDisconnected(Server|ircs://127.0.0.32|PORT)
- 300.5 log INFO  Plugin ServerReconnect(Server|ircs://127.0.0.32|PORT) in 15 seconds
  304.5 log WARN  XdccClient could not join #e405: ErrorTooManyChannels
  304.9 refusals JOIN #e405
  305.1 refusals JOIN #e451
@@ -789,22 +533,6 @@
  305.5 log WARN  XdccClient could not join #e471: ErrorChannelIsFull
  305.5 log WARN  XdccClient could not join #e477: ErrorNoChannelModes
  305.5 refusals JOIN #e477
- 315.5 log INFO  Plugin ServerConnect(Server|127.0.0.34|PORT)
- 315.5 log INFO  IrcConnection StartRun(Server|127.0.0.34|PORT)
- 315.5 log INFO  XdccClient connecting Server|127.0.0.34|PORT
- 315.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.34:PORT
- 315.5 log INFO  XdccClient connection stopped Server|127.0.0.34|PORT
- 315.5 log INFO  IrcConnection StopRun(Server|127.0.0.34|PORT)
- 315.5 log INFO  Plugin ServerDisconnected(Server|127.0.0.34|PORT)
- 315.5 log INFO  Plugin ServerReconnect(Server|127.0.0.34|PORT) in 15 seconds
- 315.5 log INFO  Plugin ServerConnect(Server|ircs://127.0.0.32|PORT)
- 315.5 log INFO  IrcConnection StartRun(Server|ircs://127.0.0.32|PORT)
- 315.5 log INFO  XdccClient connecting Server|ircs://127.0.0.32|PORT using TLS
- 315.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.32:PORT
- 315.5 log INFO  XdccClient connection stopped Server|ircs://127.0.0.32|PORT
- 315.5 log INFO  IrcConnection StopRun(Server|ircs://127.0.0.32|PORT)
- 315.5 log INFO  Plugin ServerDisconnected(Server|ircs://127.0.0.32|PORT)
- 315.5 log INFO  Plugin ServerReconnect(Server|ircs://127.0.0.32|PORT) in 15 seconds
  330.0 added end 1
  330.0 refusals end 1
  330.0 asks end 1
@@ -817,14 +545,6 @@
  330.0 marks end 1
  330.0 switched end 2
  330.0 requests end 1
- 330.5 log INFO  Plugin ServerConnect(Server|127.0.0.34|PORT)
- 330.5 log INFO  IrcConnection StartRun(Server|127.0.0.34|PORT)
- 330.5 log INFO  XdccClient connecting Server|127.0.0.34|PORT
- 330.5 log WARN  XdccClient Connect() connection failed Could not connect to: 127.0.0.34:PORT
- 330.5 log INFO  XdccClient connection stopped Server|127.0.0.34|PORT
- 330.5 log INFO  IrcConnection StopRun(Server|127.0.0.34|PORT)
- 330.5 log INFO  Plugin ServerDisconnected(Server|127.0.0.34|PORT)
- 330.5 log INFO  Plugin ServerReconnect(Server|127.0.0.34|PORT) in 15 seconds
 == short ==
 server 127.0.0.20 = "True"
 server 127.0.0.21 = "True"

@@ -297,6 +297,8 @@ pub struct Server {
     pub port: i32,
     /// none for one that is older than the choice
     pub choice: Option<Choice>,
+    /// why it closed the last connection, as it said; none once it lets XG in
+    pub error: Option<Box<str>>,
     pub channels: Vec<Channel>,
 }
 
@@ -1232,6 +1234,7 @@ pub(crate) mod tests {
             },
             port: 6667,
             choice: None,
+            error: None,
             channels: channels.iter().map(channel).collect(),
         }
     }

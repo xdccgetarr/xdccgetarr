@@ -273,6 +273,7 @@ mod tests {
             common: common(name, enabled, connected),
             port: 6667,
             choice: None,
+            error: None,
             channels,
         }
     }

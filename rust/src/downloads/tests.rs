@@ -53,6 +53,7 @@ impl Test {
             common: Common::new("irc.lab.test"),
             port: 6667,
             choice: None,
+            error: None,
             channels: vec![Channel::new("#one")],
         });
         let mut app = App::new(settings, store, model);

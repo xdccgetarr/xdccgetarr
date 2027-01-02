@@ -150,12 +150,12 @@ impl App {
 }
 
 /// Bidi and zero-width characters, `\p{Cf}`: the reason shows what the log means.
-fn is_format(c: char) -> bool {
+pub fn is_format(c: char) -> bool {
     c.general_category() == GeneralCategory::Format
 }
 
 /// `text` when it is not longer than `max`, in UTF-16 units; else its start and `…`.
-fn shortened(text: String, max: usize) -> String {
+pub fn shortened(text: String, max: usize) -> String {
     let units: Vec<u16> = text.encode_utf16().collect();
     if units.len() <= max {
         return text;

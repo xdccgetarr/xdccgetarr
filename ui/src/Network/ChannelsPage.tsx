@@ -158,8 +158,8 @@ function ChannelsPage() {
             meta={
               status ? (
                 <>
-                  <Icon name={status.name} kind={status.kind} />
-                  {status.title}
+                  <Icon className={styles.serverIcon} name={status.name} kind={status.kind} />
+                  <span className={styles.serverStatus}>{status.title}</span>
                 </>
               ) : undefined
             }
@@ -184,7 +184,12 @@ function ChannelsPage() {
                       <TableRowCell>
                         <Icon name={channelState.name} kind={channelState.kind} title={channelState.title} />
                       </TableRowCell>
-                      <TableRowCell>{channel.name}</TableRowCell>
+                      <TableRowCell>
+                        {channel.name}
+                        {channel.enabled && !channel.connected ? (
+                          <div className={styles.why}>{channelState.title}</div>
+                        ) : null}
+                      </TableRowCell>
                       <TableRowCell>{channel.userCount}</TableRowCell>
                       <TableRowCell>
                         {/* the count opens the list of the bots */}
