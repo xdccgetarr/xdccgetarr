@@ -10,13 +10,12 @@ What changed for users. How to upgrade is in [docs/upgrading.md](docs/upgrading.
 **Fixed**
 - An old search result no longer downloads another file that the bot offers under the same number by now.
 - On a phone, the label Notification Triggers of a connection is no longer drawn over its checkboxes.
-- A file that two bots have no longer comes twice when the first bot sends it under another name.
 - The history gets no failed entry when a bot renames a packet while another bot sends the same file.
 - Settings › Downloads: with a Ports File, the help of Ports says that it is not used.
 - On a touch screen, a tap on an icon, a date or a label shows the text that a mouse shows when it rests there.
 - On a phone, the buttons of Unsaved Changes and Restore Backup are no longer squeezed.
 - On a touch screen, the Search page says under a file why its download was refused.
-- When an IRC server closes the connection before it lets XG in, XG waits longer after each try, from 15 seconds to 10 minutes. It asked again every few seconds.
+- When an IRC server cannot be reached, or closes the connection before it lets XG in, XG waits longer after each try, from 15 seconds to 10 minutes. It asked again every few seconds.
 - The Networks page and the log say why a server closed the connection, and a server shows as connected only once it has let XG in.
 - The Channels page says under the name of a channel why XG is not in it, on every screen.
 
