@@ -11,6 +11,7 @@ import { useAuth } from 'Api/hooks';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import Page from 'Components/Page/Page';
 import NotFoundPage from 'Components/Page/NotFoundPage';
+import TouchTooltip from 'Components/TouchTooltip';
 import LoginPage from 'Login/LoginPage';
 import HistoryPage from 'Activity/HistoryPage';
 import QueuePage from 'Activity/QueuePage';
@@ -128,6 +129,7 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
+      <TouchTooltip />
     </QueryClientProvider>
   );
 }

@@ -1,0 +1,16 @@
+.bubble {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--popperZIndex);
+  padding: 8px 12px;
+  width: max-content;
+  max-width: min(360px, calc(100vw - 16px));
+  border: 1px solid var(--borderColor);
+  border-radius: 8px;
+  background-color: var(--cardBackgroundColor);
+  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.32);
+  color: var(--ink);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}

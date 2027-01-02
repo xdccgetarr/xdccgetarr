@@ -13,6 +13,8 @@ What changed for users. How to upgrade is in [docs/upgrading.md](docs/upgrading.
 - A file that two bots have no longer comes twice when the first bot sends it under another name.
 - The history gets no failed entry when a bot renames a packet while another bot sends the same file.
 - Settings › Downloads: with a Ports File, the help of Ports says that it is not used.
+- On a touch screen, a tap on an icon, a date or a label shows the text that a mouse shows when it rests there.
+- On a phone, the buttons of Unsaved Changes and Restore Backup are no longer squeezed.
 
 ## 4.3.0
 
