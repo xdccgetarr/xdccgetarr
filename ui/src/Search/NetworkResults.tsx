@@ -16,8 +16,9 @@ import { SortDirection } from 'Helpers/Props/sortDirections';
 import { InputChanged } from 'typings/inputs';
 import sortByValue, { SortValues } from 'Utilities/Array/sortByValue';
 import ReleaseActions from './ReleaseActions';
-import { NoResults, ResultsLabel, SearchError } from './SearchStates';
+import { NoResults, ResultsLabel, SearchError, typeLabel } from './SearchStates';
 import SearchResultRow from './SearchResultRow';
+import { useSearchOptions } from './searchOptionsStore';
 import styles from './SearchPage.module.css';
 
 const releaseColumns: Column[] = [
@@ -70,6 +71,7 @@ interface NetworkResultsProps {
 
 function NetworkResults({ term }: NetworkResultsProps) {
   const { data, error, isFetching, isPaused } = useReleases(term);
+  const { type } = useSearchOptions();
   const [filter, setFilter] = useState('');
   // as Sonarr's release store: for as long as the results are shown
   const [sort, setSort] = useState<ReleaseSort>({
@@ -77,15 +79,20 @@ function NetworkResults({ term }: NetworkResultsProps) {
     sortDirection: 'ascending',
   });
 
+  const ofType = useMemo(
+    () => (data ?? []).filter((release) => type === 'all' || release.types.includes(type)),
+    [data, type]
+  );
+
   // Sonarr's Filter releases by title, on what the sort left
   const releases = useMemo(() => {
-    const sorted = sortByValue(data ?? [], SORT_VALUES, sort.sortKey, sort.sortDirection);
+    const sorted = sortByValue(ofType, SORT_VALUES, sort.sortKey, sort.sortDirection);
     const trimmedFilter = filter.trim().toLowerCase();
 
     return trimmedFilter
       ? sorted.filter((release) => release.title.toLowerCase().includes(trimmedFilter))
       : sorted;
-  }, [data, sort, filter]);
+  }, [ofType, sort, filter]);
 
   const handleSortPress = useCallback((sortKey: string, sortDirection?: SortDirection) => {
     setSort((current) => applySort(current, sortKey, sortDirection) as ReleaseSort);
@@ -149,7 +156,11 @@ function NetworkResults({ term }: NetworkResultsProps) {
       </div>
 
       {releases.length === 0 ? (
-        <Alert kind={kinds.WARNING}>All results are hidden by the applied filter</Alert>
+        <Alert kind={kinds.WARNING}>
+          {ofType.length === 0
+            ? `The type ${typeLabel(type)} hides all results.`
+            : 'All results are hidden by the applied filter'}
+        </Alert>
       ) : (
         <Table
           columns={releaseColumns}

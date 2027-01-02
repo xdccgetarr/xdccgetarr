@@ -25,6 +25,7 @@ import formatBytes from 'Utilities/Number/formatBytes';
 import KnownPackets, { FILTERS } from './KnownPackets';
 import NetworkResults from './NetworkResults';
 import SearchFilterModal from './SearchFilterModal';
+import { TYPES, typeLabel } from './SearchStates';
 import { setSearchOptions, useSearchOptions } from './searchOptionsStore';
 import styles from './SearchPage.module.css';
 
@@ -53,7 +54,7 @@ function SearchPage() {
   const debouncedTerm = useDebounce(typed, typed ? 300 : 0);
   // the term this page last put in the URL, or found there
   const urlTerm = useRef(term);
-  const { selectedFilterKey } = useSearchOptions();
+  const { selectedFilterKey, type } = useSearchOptions();
   const { data: savedSearches } = useSavedSearches();
 
   // the saved searches as Sonarr's custom filters; the size tells two of a term apart
@@ -118,6 +119,10 @@ function SearchPage() {
     [customFilters, handleSavedSearchSelect]
   );
 
+  const handleTypeSelect = useCallback((key: string | number) => {
+    setSearchOptions({ type: String(key) });
+  }, []);
+
   const canSearch = typed.length >= MIN_TERM_LENGTH;
 
   // every press asks again: the bots may have answered more since
@@ -170,6 +175,18 @@ function SearchPage() {
           title="Search"
           actions={
             <>
+              {/* of the known packets and of the networks' answer */}
+              <FilterMenu
+                alignMenu={align.RIGHT}
+                iconName={icons.FILE}
+                text={type === 'all' ? 'Type' : `Type: ${typeLabel(type)}`}
+                selectedFilterKey={type}
+                filters={TYPES}
+                customFilters={[]}
+                buttonComponent={PageMenuButton}
+                onFilterSelect={handleTypeSelect}
+              />
+
               {/* the known packets' filters and the saved searches; the networks' answer has its own */}
               {isNetworksMode ? null : (
                 <FilterMenu

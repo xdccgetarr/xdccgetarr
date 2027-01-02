@@ -16,7 +16,7 @@ use uuid::Uuid;
 use crate::log::{Level, log};
 use crate::model::{Grab, Model, NetDate, Packet, YEAR_2000_TICKS};
 use crate::names::{Kind, Label, feed_label, is_letter_or_digit, item_categories, join_episode, kind_of};
-use crate::search::{AnyOf, Filter, Found, Place, Query, Sort, by_keys, found, label_some, search};
+use crate::search::{AnyOf, Filter, Found, Place, Query, Sort, by_keys, found, label_all, search};
 use crate::showcases::{self, Item as Listed};
 use crate::words::Splitter;
 use crate::{App, networks};
@@ -379,11 +379,7 @@ async fn feed(
 ) -> Result<Response> {
     let labels = request.labels();
     if !labels.is_empty() {
-        let mut next = Some((0, 0));
-        while let Some(from) = next {
-            next = label_some(&mut app.model.lock().unwrap(), from);
-            tokio::task::yield_now().await;
-        }
+        label_all(app).await;
     }
     let of_label = |label| labels.is_empty() || labels.contains(&label);
     let mut listed = match &app.networks.showcases {
@@ -589,7 +585,7 @@ fn with_old_date(model: &Model, filter: &Filter) -> Vec<Place> {
                 for (p, packet) in bot.packets.iter().enumerate() {
                     let sent = grabs.get(packet.common.name());
                     let is_old = sent.is_some_and(|sent| sent.utc_ticks() < packet.last_updated.utc_ticks());
-                    if is_old && filter.has(packet) {
+                    if is_old && filter.has(packet, None) {
                         places.push((s, c, b, p, packet.common.guid));
                     }
                 }

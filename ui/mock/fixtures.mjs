@@ -412,6 +412,9 @@ function matching(params) {
   return packets.filter((p) => term.every((t) => p.name.toLowerCase().includes(t)));
 }
 
+// the mock has films only
+const types = ['movies'];
+
 // as XG (Paging.ParseChoice): a missing parameter is the default, an unknown one a 400
 function choice(params, name, fallback, choices) {
   const value = params.get(name)?.trim() || fallback;
@@ -581,7 +584,8 @@ export function fixtures(method, route, body) {
     if (!['name', 'id', 'size', 'lastUpdated', 'lastMentioned'].includes(sortKey)) return { status: 400, message: 'sortKey must be one of name, id, size, lastUpdated, lastMentioned' };
     const page = Number(params.get('page') ?? 1);
     const pageSize = Number(params.get('pageSize') ?? 50);
-    const found = matching(params).filter((p) => (p.connected || params.get('offline') === 'true') && p.size > Number(params.get('size') ?? 0));
+    const type = params.get('type') ?? 'movies';
+    const found = matching(params).filter((p) => types.includes(type) && (p.connected || params.get('offline') === 'true') && p.size > Number(params.get('size') ?? 0));
     const direction = params.get('sortDirection') === 'descending' ? -1 : 1;
     found.sort((a, b) => (a[sortKey] < b[sortKey] ? -1 : a[sortKey] > b[sortKey] ? 1 : 0) * direction);
     return { page, pageSize, totalRecords: found.length, records: found.slice((page - 1) * pageSize, page * pageSize) };
@@ -592,7 +596,7 @@ export function fixtures(method, route, body) {
     // the networks answer for the online bots only, as XG
     return matching(params).filter((p) => p.connected).slice(0, 8).map((p) => ({
       guid: p.guid, title: p.name, size: p.size, botName: p.botName, channelName: p.channelName, serverName: p.serverName, packetId: p.id,
-      age: Math.round((Date.now() - Date.parse(p.lastUpdated)) / 1000),
+      age: Math.round((Date.now() - Date.parse(p.lastUpdated)) / 1000), types,
     }));
   }
   // a bot that left between the search and the grab

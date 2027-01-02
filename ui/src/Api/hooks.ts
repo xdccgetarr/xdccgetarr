@@ -260,6 +260,8 @@ export interface PacketQuery {
   offline: boolean;
   // bytes a packet must be larger than, as a saved search has it; 0 for any
   size?: number;
+  // all without one
+  type?: string;
 }
 
 export function usePackets(params: PacketQuery) {
@@ -268,7 +270,7 @@ export function usePackets(params: PacketQuery) {
     queryFn: () =>
       api<Paged<Packet>>('GET', `/packets${query({ ...params, size: params.size || undefined })}`),
     enabled: params.term.trim().length > 1,
-    // a page, a sort or the bots filter keep the rows until the new ones come (a
+    // a page, a sort, the bots filter or the type keep the rows until the new ones come (a
     // new term mounts the list again, with its loading indicator)
     placeholderData: (previous) => previous,
   });

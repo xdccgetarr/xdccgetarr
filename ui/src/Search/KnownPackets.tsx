@@ -13,7 +13,7 @@ import { Filter } from 'Filters/Filter';
 import { SortDirection } from 'Helpers/Props/sortDirections';
 import formatBytes from 'Utilities/Number/formatBytes';
 import ReleaseActions from './ReleaseActions';
-import { NoResults, ResultsLabel, SearchError } from './SearchStates';
+import { NoResults, ResultsLabel, SearchError, typeLabel } from './SearchStates';
 import SearchResultRow from './SearchResultRow';
 import { setSearchSort, useSearchOptions } from './searchOptionsStore';
 import styles from './SearchPage.module.css';
@@ -91,11 +91,12 @@ interface KnownPacketsProps {
 }
 
 function KnownPackets({ term, size }: KnownPacketsProps) {
-  const { selectedFilterKey, sortKey, sortDirection } = useSearchOptions();
-  // another filter (the heading's menu) starts again on the first page
-  const [paging, setPaging] = useState({ filterKey: selectedFilterKey, page: 1 });
-  const page = paging.filterKey === selectedFilterKey ? paging.page : 1;
-  const setPage = (next: number) => setPaging({ filterKey: selectedFilterKey, page: next });
+  const { selectedFilterKey, type, sortKey, sortDirection } = useSearchOptions();
+  // another filter or type (the heading's menus) starts again on the first page
+  const filterKey = `${selectedFilterKey} ${type}`;
+  const [paging, setPaging] = useState({ filterKey, page: 1 });
+  const page = paging.filterKey === filterKey ? paging.page : 1;
+  const setPage = (next: number) => setPaging({ filterKey, page: next });
   const { data, error, isPending, isFetching } = usePackets({
     term,
     page,
@@ -103,6 +104,7 @@ function KnownPackets({ term, size }: KnownPacketsProps) {
     ...packetSort(sortKey, sortDirection),
     offline: selectedFilterKey === 'all',
     size,
+    type: type === 'all' ? undefined : type,
   });
   const sizeDetail = size > 0 ? `Larger than ${formatBytes(size)}` : undefined;
 
@@ -111,9 +113,9 @@ function KnownPackets({ term, size }: KnownPacketsProps) {
   const handleSortPress = useCallback(
     (name: string, direction?: SortDirection) => {
       setSearchSort({ sortKey: name, sortDirection: direction });
-      setPaging({ filterKey: selectedFilterKey, page: 1 });
+      setPaging({ filterKey, page: 1 });
     },
-    [selectedFilterKey]
+    [filterKey]
   );
 
   // no rows yet: fetching, or waiting while the browser says it is offline
@@ -136,6 +138,7 @@ function KnownPackets({ term, size }: KnownPacketsProps) {
           {sizeDetail ? `No known files ${sizeDetail.toLowerCase()} match.` : 'No known files match.'} Press
           Search to look on the networks too.
           {selectedFilterKey === 'excludeOfflineBots' ? ' The filter hides files of offline bots.' : null}
+          {type === 'all' ? null : ` The type ${typeLabel(type)} hides other files.`}
         </NoResults>
       ) : (
         <>

@@ -1,7 +1,20 @@
 // The states of Sonarr's AddNewSeries.tsx around its results: the results label,
-// nothing found, and the failed search.
+// nothing found, and the failed search. Also the types both lists are filtered by.
 import React from 'react';
+import { Filter } from 'Filters/Filter';
 import styles from './SearchPage.module.css';
+
+export const TYPES: Filter[] = [
+  { key: 'all', label: 'All', filters: [] },
+  { key: 'movies', label: 'Movies', filters: [] },
+  { key: 'tv', label: 'TV', filters: [] },
+  { key: 'music', label: 'Music', filters: [] },
+  { key: 'audiobooks', label: 'Audiobooks', filters: [] },
+  { key: 'ebooks', label: 'Ebooks', filters: [] },
+  { key: 'other', label: 'Other', filters: [] },
+];
+
+export const typeLabel = (type: string) => TYPES.find(({ key }) => key === type)?.label;
 
 // detail: what else the results match, e.g. the size of a saved search
 export function ResultsLabel({ count, detail }: { count: number; detail?: string }) {

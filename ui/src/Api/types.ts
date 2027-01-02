@@ -113,6 +113,8 @@ export interface Release {
   packetId: number;
   // seconds, null when not known
   age?: number | null;
+  // movies, tv, music, audiobooks, ebooks, other; an archive may have two
+  types: string[];
 }
 
 export interface ArrJob {

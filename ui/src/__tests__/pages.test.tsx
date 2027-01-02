@@ -477,6 +477,33 @@ describe('SearchPage', () => {
     expect(screen.getByText('All results are hidden by the applied filter')).toBeTruthy();
   });
 
+  it('filters both lists by type, and asks the networks only once', async () => {
+    const fetchMock = mockApi((method, path) => {
+      if (method === 'GET' && path.startsWith('/packets?')) return packets(path.includes('type=') ? [] : [packet]);
+      if (method === 'GET' && path.startsWith('/release?')) {
+        return [{ ...release('a', 'Album.rar', 1, 60), types: ['music', 'other'] }, { ...release('b', 'Film.2010.mkv', 1, 60), types: ['movies'] }];
+      }
+      return undefined;
+    });
+    renderAt('/?term=example');
+    await screen.findByText('Example.2026.mkv');
+    const pick = (from: string, name: string) => {
+      fireEvent.click(screen.getByRole('button', { name: from }));
+      fireEvent.click(screen.getByRole('menuitemradio', { name }));
+    };
+    pick('Type', 'Music');
+    expect(await screen.findByText(/hides files of offline bots. The type Music hides other files\.$/)).toBeTruthy();
+    const last = requests(fetchMock, '/packets').at(-1)?.searchParams;
+    expect([last?.get('type'), last?.get('offline'), last?.get('page')]).toEqual(['music', 'false', '1']);
+
+    fireEvent.click(searchButton());
+    expect(await screen.findByText('Album.rar')).toBeTruthy();
+    expect(screen.queryByText('Film.2010.mkv')).toBeNull();
+    pick('Type: Music', 'Ebooks');
+    expect(await screen.findByText('The type Ebooks hides all results.')).toBeTruthy();
+    expect(requests(fetchMock, '/release')).toHaveLength(1);
+  });
+
   it('says so when the networks have nothing, or the search fails', async () => {
     mockApi((_method, path) => {
       if (path.startsWith('/release?term=nothing')) return [];

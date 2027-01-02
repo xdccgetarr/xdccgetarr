@@ -44,7 +44,7 @@ async fn each(app: &App, filter: &Filter, mut see: impl FnMut(&mut Packet, Place
                         next.1 = p;
                         break 'slice;
                     }
-                    if filter.has(packet) {
+                    if filter.has(packet, None) {
                         let guid = packet.common.guid;
                         see(packet, (s, c, b, p, guid));
                     }

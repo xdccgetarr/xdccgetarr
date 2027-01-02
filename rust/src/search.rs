@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 use crate::App;
 use crate::model::{Bot, Channel, Model, Packet, Server};
-use crate::names::{Kind, Label, is_side_file, kind_of, label_of, lower};
+use crate::names::{Kind, Label, Types, is_side_file, kind_of, label_of, lower, said_by, types_of};
 use crate::words::{Splitter, bits};
 pub use keys::{by_key_start, by_keys};
 
@@ -95,6 +95,11 @@ impl Packet {
         self.indexed.label.unwrap_or_else(|| label_of(name(), None).0)
     }
 
+    /// As the Search page filters them; `said` is what `said_by` gives for its bot.
+    pub fn types(&self, said: Option<Types>) -> Types {
+        types_of(self.indexed_name().unwrap_or_default(), said, || self.label())
+    }
+
     fn lower_name(&self) -> impl Iterator<Item = char> {
         cut(self.indexed_name().unwrap_or_default()).chars().map(lower)
     }
@@ -112,11 +117,19 @@ fn cut(name: &str) -> &str {
     &name[..end.map_or(name.len(), |(at, _)| at)]
 }
 
+/// Labels all packets that have none. A feed and a search by type need them, and the first one pays for them.
+pub async fn label_all(app: &App) {
+    let mut next = Some((0, 0));
+    while let Some(from) = next {
+        next = label_some(&mut app.model.lock().unwrap(), from);
+        tokio::task::yield_now().await;
+    }
+}
+
 /// Labels the next packets that have none, from the bot and packet `from` on. None at the end.
 ///
-/// A feed needs all labels, and the first one pays for them. It calls this again and again: nobody waits
-/// long for the model.
-pub fn label_some(model: &mut Model, from: (usize, usize)) -> Option<(usize, usize)> {
+/// `label_all` calls this again and again: nobody waits long for the model.
+fn label_some(model: &mut Model, from: (usize, usize)) -> Option<(usize, usize)> {
     const AT_ONCE: usize = 100;
     let mut labelled = 0;
     let bots = model
@@ -209,10 +222,13 @@ pub struct Filter {
     pub larger_than: Option<i64>,
     /// all without any
     pub labels: Vec<Label>,
+    /// one of `TYPES`, all without one
+    pub of_type: Option<&'static str>,
 }
 
 impl Filter {
-    pub fn has(&self, packet: &Packet) -> bool {
+    /// `said` is what `said_by` gives for the bot of the packet; only a search by type needs it.
+    pub fn has(&self, packet: &Packet, said: Option<Types>) -> bool {
         let indexed = &packet.indexed;
         let is_kind = |kind| indexed.kind == Some(kind);
         packet.is_indexed()
@@ -224,6 +240,7 @@ impl Filter {
                 || self.labels.contains(&packet.label())
                 // albums mostly come in one, and no name tells
                 || (self.labels.contains(&Label::Music) && is_kind(Kind::Archive)))
+            && self.of_type.is_none_or(|of_type| packet.types(said).contains(&of_type))
     }
 }
 
@@ -484,6 +501,10 @@ async fn matches(
                     .and_then(|server| server.channels.get(c)?.bots.get(b));
                 let bot = bot.filter(|bot| filter.offline || bot.common.connected);
                 let packets = bot.map_or(&[][..], |bot| &bot.packets);
+                let said = bot.filter(|_| filter.of_type.is_some()).and_then(|bot| {
+                    let channel = &model.servers[s].channels[c];
+                    said_by(bot.common.name(), channel.common.name())
+                });
                 for (p, packet) in packets.iter().enumerate().skip(next.1) {
                     seen += 1;
                     if seen.is_multiple_of(64) && Instant::now() > end {
@@ -491,7 +512,7 @@ async fn matches(
                         break 'slice;
                     }
                     let has = |bits: &u64| packet.indexed.words & bits == *bits;
-                    if !has(&must) || !any.iter().all(|any| any.iter().any(has)) || !filter.has(packet) {
+                    if !has(&must) || !any.iter().all(|any| any.iter().any(has)) || !filter.has(packet, said) {
                         continue;
                     }
                     if !conditions.is_empty() {
@@ -689,7 +710,7 @@ pub mod tests {
     }
 
     /// One bot that is there, with a packet for each name, numbered from 1.
-    fn app() -> App {
+    pub fn app() -> App {
         let packets = (1..).zip(NAMES).map(|(id, name)| packet(id, name)).collect();
         let mut bot = Bot::new(Common::new("bot"));
         bot.packets = packets;

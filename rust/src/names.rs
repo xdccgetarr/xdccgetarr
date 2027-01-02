@@ -57,10 +57,12 @@ const ARCHIVES: &[&str] = &[".zip", ".rar", ".7z", ".tar"];
 const SIDE_FILES: &[&str] = &[
     ".srt", ".sub", ".idx", ".ass", ".ssa", ".vtt", ".sup", ".nfo", ".sfv", ".md5", ".jpg", ".jpeg", ".png",
 ];
-/// an episode of these is a comic, a book or a program
-const DOCUMENTS: &[&str] = &[
-    ".pdf", ".epub", ".mobi", ".azw3", ".cbr", ".cbz", ".txt", ".doc", ".docx", ".exe", ".apk",
-];
+/// an episode of these is a comic or a book
+const EBOOKS: &[&str] = &[".pdf", ".epub", ".mobi", ".azw3", ".cbr", ".cbz"];
+/// ebooks too, but to the *arr apps an episode of these is one of a series
+const MORE_EBOOKS: &[&str] = &[".azw", ".fb2", ".djvu", ".cb7", ".lit"];
+/// an episode of these is a text or a program
+const DOCUMENTS: &[&str] = &[".txt", ".doc", ".docx", ".exe", ".apk"];
 
 /// The last extension of a name with its dot, empty without one.
 fn extension(name: &str) -> &str {
@@ -174,6 +176,7 @@ fn label_in(name: &str, hints: Option<&[Label]>, this_year: i32) -> (Label, Stri
     // an episode always wins, also over the channel and in a name cut before its extension
     if kind != Kind::Audio
         && !is_side_file(&name)
+        && !ends_in(&name, EBOOKS)
         && !ends_in(&name, DOCUMENTS)
         && let Some(episode) = up_to(&name, &EPISODE)
         // a channel's name cut in its episode: E1 may have been E10
@@ -248,6 +251,80 @@ pub fn feed_label(name: &str, wanted: &[Label]) -> Option<Label> {
         Some(label)
     } else {
         (wanted.contains(&Label::Music) && kind_of(name) == Kind::Archive).then_some(Label::Music)
+    }
+}
+
+/// The types of the Search page.
+pub const TYPES: [&str; 6] = ["movies", "tv", "music", "audiobooks", "ebooks", "other"];
+/// Some of `TYPES`.
+pub type Types = &'static [&'static str];
+const AUDIOBOOKS: Types = &["audiobooks"];
+
+/// The words that tell a type, mostly in the name of a bot or a channel. Also with an s at the end; next to a
+/// letter it is another word.
+static TYPE_WORDS: LazyLock<[(Types, Regex); 5]> = LazyLock::new(|| {
+    let words: [(Types, &str); 5] = [
+        (
+            AUDIOBOOKS,
+            r"audiobook|audiolibr[io]|h(?:ö|o\x{308}|oe)rb(?:uch|(?:ü|u\x{308}|ue)cher)",
+        ),
+        (&["ebooks"], "ebook|epub"),
+        (&["music"], "mp3|flac|music"),
+        (&["movies"], "movie|film|cine|cinema"),
+        (&["tv"], "serie|tv"),
+    ];
+    words.map(|(types, words)| (types, expression(&format!(r"(?:^|\P{{L}})(?:{words})s?(?:\P{{L}}|$)"))))
+});
+
+/// The words that only the name of a video has.
+static VIDEO_WORDS: LazyLock<Regex> = LazyLock::new(|| {
+    expression(concat!(
+        r"(?:^|GAP)(?:(?:480|576|720|1080|2160)p|x26[45]|h\.?26[45]|hevc|xvid|bluray|bdrip|brrip|dvdrip|webrip",
+        r"|web-dl|hdtv)(?:GAP|$)"
+    ))
+});
+
+/// What the name of a bot says its packets are, or else that of its channel. A name with words of two types
+/// says nothing, but audiobooks are often music too.
+pub fn said_by(bot: &str, channel: &str) -> Option<Types> {
+    let said_in = |name| {
+        let said = TYPE_WORDS
+            .iter()
+            .filter(|(_, words)| words.is_match(name).unwrap_or(false));
+        match said.map(|(types, _)| *types).collect::<Vec<_>>()[..] {
+            [types] | [types @ AUDIOBOOKS, ["music"]] => Some(types),
+            _ => None,
+        }
+    };
+    said_in(bot).or_else(|| said_in(channel))
+}
+
+/// The types of a packet with this name; `said` is what `said_by` gives for its bot, `label` what `label_of`
+/// gives for it. Only an archive has two: albums mostly come in one, and nothing tells.
+pub fn types_of(name: &str, said: Option<Types>, label: impl FnOnce() -> Label) -> Types {
+    let kind = kind_of(name);
+    let has = |words: &Regex| words.is_match(name).unwrap_or(false);
+    if ends_in(name, EBOOKS) || ends_in(name, MORE_EBOOKS) || (kind == Kind::Archive && has(&TYPE_WORDS[1].1)) {
+        return &["ebooks"];
+    }
+    if ends_in(name, &[".m4b"])
+        || (said == Some(AUDIOBOOKS) && matches!(kind, Kind::Audio | Kind::Archive))
+        || (kind != Kind::Video && has(&TYPE_WORDS[0].1))
+    {
+        return AUDIOBOOKS;
+    }
+    let mut label = label();
+    if label == Label::Other && kind == Kind::Archive && has(&VIDEO_WORDS) {
+        // a film or a daily episode in an archive
+        label = label_of(&format!("{name}.mkv"), None).0;
+    }
+    match (label, said) {
+        (Label::Movies, _) => &["movies"],
+        (Label::Tv, _) => &["tv"],
+        (Label::Music, _) => &["music"],
+        (Label::Other, Some(types)) if !is_side_file(name) && !ends_in(name, DOCUMENTS) => types,
+        (Label::Other, _) if kind == Kind::Archive => &["music", "other"],
+        (Label::Other, _) => &["other"],
     }
 }
 
@@ -694,6 +771,68 @@ pub(crate) mod tests {
         let text = |(n, old, new): &(usize, Value, Value)| format!("line {}\nrecorded {old}\nnow      {new}", n + 1);
         let texts: Vec<String> = differ.iter().map(text).collect();
         assert!(differ.is_empty(), "{} differ:\n{}", differ.len(), texts.join("\n"));
+    }
+
+    #[test]
+    fn a_name_has_a_type() {
+        for (bot, channel, name, types) in [
+            ("Bot", "#chan", "Film.2010.1080p.mkv", &["movies"][..]),
+            ("Bot", "#chan", "Show.S01E04.mkv", &["tv"]),
+            ("Bot", "#chan", "Artist - Song.mp3", &["music"]),
+            ("Bot", "#chan", "Author - Title.EPUB", &["ebooks"]),
+            ("Bot", "#chan", "Author.Title.2010.pdf", &["ebooks"]),
+            ("Bot", "#chan", "Title.S01E04.fb2", &["ebooks"]),
+            ("Bot", "#chan", "Comic.012.cbr", &["ebooks"]),
+            ("Bot", "#chan", "Artist-Album-2010.rar", &["music", "other"]),
+            ("Bot", "#chan", "Show.S01.rar", &["tv"]),
+            ("Bot", "#chan", "Something", &["other"]),
+            // an ebook, then an audiobook by its own name
+            ("XY|AudioBook|01", "#chan", "Audiobook.Title.epub", &["ebooks"]),
+            ("XY|eBook|01", "#chan", "Author - Title.m4b", &["audiobooks"]),
+            ("XY|MUSIC|01", "#chan", "Author - Title (Hörbuch).mp3", &["audiobooks"]),
+            ("Bot", "#chan", "Author_Title_AUDIOLIBRI.rar", &["audiobooks"]),
+            // a song or an archive of an audiobook bot
+            ("XY|AudioBooK|01", "#chan", "Author - Title.mp3", &["audiobooks"]),
+            ("Bot", "#hoerbuecher", "Author - Title.rar", &["audiobooks"]),
+            ("XY|AudioBook|MP3", "#chan", "Author - Title.rar", &["audiobooks"]),
+            ("Bot", "#mp3-audiobooks", "Author - Title.mp3", &["audiobooks"]),
+            // an archive with the word ebook or epub
+            (
+                "XY|AudioBook|01",
+                "#chan",
+                "Author.Title.2010.Retail.EPUB.eBook-GRP.rar",
+                &["ebooks"],
+            ),
+            // a video is no audiobook by its name
+            ("Bot", "#chan", "Show.S01E02.The.Audiobook.1080p.mkv", &["tv"]),
+            // an archive with a word of videos
+            (
+                "XY|MUSIC|01",
+                "#chan",
+                "Film.2010.1080p.BluRay.x264-GRP.tar",
+                &["movies"],
+            ),
+            ("XY|MUSIC|01", "#chan", "Artist.Live.1080p.rar", &["music"]),
+            // what the name tells stays
+            ("XY|AudioBook|01", "#chan", "Film.2010.mkv", &["movies"]),
+            ("XY|EBOOK|01", "#chan", "Show.S01E04.mkv", &["tv"]),
+            ("XY|CiNeMa|01", "#chan", "Artist - Song.mp3", &["music"]),
+            // what it does not tell, the bot or else the channel does
+            ("XY|EBOOK|01", "#chan", "Author - Title.rar", &["ebooks"]),
+            ("XY|NEWS-CINE|01", "#chan", "Title.mkv", &["movies"]),
+            ("Bot", "#0day-mp3s", "Artist-Album-2010.rar", &["music"]),
+            ("XY|TV|Series", "#chan-movies", "Title", &["tv"]),
+            ("XY|Film|Serie", "#ebooks", "Title.rar", &["ebooks"]),
+            ("XY|Film|Serie", "#chan", "Title.mkv", &["other"]),
+            ("Facebook", "#chan", "Title.rar", &["music", "other"]),
+            // of these files no bot tells
+            ("XY|CiNeMa|01", "#chan", "Title.srt", &["other"]),
+            ("XY|EBOOK|01", "#chan", "Title.txt", &["other"]),
+            ("XY|MUSIC|01", "#chan", "Title.exe", &["other"]),
+        ] {
+            let found = types_of(name, said_by(bot, channel), || label_of(name, None).0);
+            assert_eq!(found, types, "{name} of {bot} in {channel}");
+        }
     }
 
     #[test]

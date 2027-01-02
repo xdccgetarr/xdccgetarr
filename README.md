@@ -54,7 +54,7 @@ You need Docker. The image runs on amd64 and arm64.
 
 5. Open **Networks › Add Server**, pick a network and press **Save**: its channels are already ticked. For a network that is not in the list, pick **Generic** and write its server and channels. After a few minutes the packets its bots announce are in **Search**. Click the arrow of one to download it. If none appear, the network may [only answer searches](#add-a-network-that-only-answers-searches).
 
-   To leave a word out of a search, put `-` in front of it: `matrix -720p`. In the list that shows while you type, `**` stands for a number of two digits: `show s01e**` finds all episodes of season 1.
+   To leave a word out of a search, put `-` in front of it: `matrix -720p`. In the list that shows while you type, `**` stands for a number of two digits: `show s01e**` finds all episodes of season 1. **Type** shows only movies, TV, music, audiobooks, ebooks or other files.
 
 ## Connect the *arr apps
 

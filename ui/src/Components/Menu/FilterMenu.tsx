@@ -1,5 +1,7 @@
-/* modified for XDCCGetarr on 2026-12-20: passes the selection of the custom filters (saved searches) to the menu. */
+/* modified for XDCCGetarr on 2026-12-20: passes the selection of the custom filters (saved searches) to the menu.
+   modified for XDCCGetarr on 2027-01-01: the icon and the text of the button can be others. */
 import React, { useCallback, useState } from 'react';
+import { IconName } from 'Components/Icon';
 import { CustomFilter, Filter } from 'Filters/Filter';
 import { icons } from 'Helpers/Props';
 import translate from 'Utilities/String/translate';
@@ -11,6 +13,8 @@ import styles from './FilterMenu.module.css';
 interface FilterMenuProps {
   className?: string;
   alignMenu: 'left' | 'right';
+  iconName?: IconName;
+  text?: string;
   isDisabled?: boolean;
   selectedFilterKey: string | number;
   selectedCustomFilterKey?: string | number;
@@ -24,6 +28,8 @@ interface FilterMenuProps {
 
 function FilterMenu({
   className = styles.filterMenu,
+  iconName = icons.FILTER,
+  text = translate('Filter'),
   isDisabled = false,
   selectedFilterKey,
   selectedCustomFilterKey,
@@ -51,9 +57,9 @@ function FilterMenu({
     <div>
       <Menu className={className} {...otherProps}>
         <ButtonComponent
-          iconName={icons.FILTER}
+          iconName={iconName}
           showIndicator={selectedFilterKey !== 'all'}
-          text={translate('Filter')}
+          text={text}
           isDisabled={isDisabled}
         />
 

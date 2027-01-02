@@ -23,9 +23,9 @@ use crate::connections;
 use crate::log::{Level, log};
 use crate::login::{Call, hex, internal_error, sha256};
 use crate::model::{ApiKey, Bot, BotState, Channel, Common, File, Model, NetDate, Packet, Search, Server};
-use crate::names::upper;
+use crate::names::{TYPES, said_by, upper};
 use crate::newznab::{Request, guid};
-use crate::search::{Filter, Sort, found, search_typed};
+use crate::search::{Filter, Sort, found, label_all, search_typed};
 use crate::server::{Web, parameters};
 use crate::store::{DOWNLOAD_FILTERS, DOWNLOAD_SORT_KEYS, Download, Store};
 
@@ -589,6 +589,10 @@ async fn packets(app: &App, query: impl Fn(&str) -> Option<String>) -> Answer {
     let Some(size) = size.filter(|size| *size >= 0) else {
         return Err(wrong("size must be a whole number from 0"));
     };
+    let of_type = match query("type") {
+        None => None,
+        Some(_) => Some(choice(&query, "type", "", &TYPES)?),
+    };
 
     let sort = sorts.iter().find(|sort| sort.0 == sort_key).unwrap().1;
     let descending = sort_direction == DESCENDING;
@@ -619,8 +623,12 @@ async fn packets(app: &App, query: impl Fn(&str) -> Option<String>) -> Answer {
             let filter = Filter {
                 offline,
                 larger_than: Some(size),
+                of_type,
                 ..Filter::default()
             };
+            if of_type.is_some() {
+                label_all(app).await;
+            }
             let page = search_typed(app, &term, &filter, (sort, descending), (start, page_size as usize)).await;
             let Some((total, places)) = page else {
                 return Err(Box::new(internal_error("this term can not be searched")));
@@ -809,6 +817,7 @@ async fn releases(app: &Arc<App>, query: impl Fn(&str) -> Option<String>) -> Ans
                 "channelName": channel.common.name(),
                 "serverName": server.common.name(),
                 "packetId": packet.id,
+                "types": packet.types(said_by(bot.common.name(), channel.common.name())),
                 "age": published.map(|time| now.duration_since(time).unwrap_or_default().as_secs()),
             })
         })
@@ -891,6 +900,32 @@ mod tests {
         assert_eq!(page(Sort::Name, false, 4, 8), [4, 3]);
         assert_eq!(page(Sort::Name, false, 6, 8), []);
         assert_eq!(page(Sort::Size, true, 0, 3), [4, 3, 2]);
+    }
+
+    #[tokio::test]
+    async fn packets_are_filtered_by_type() {
+        let app = crate::search::tests::app();
+        // the status, and the number of all packets and of those on the page
+        let ask = async |query: &str| {
+            let uri: Uri = format!("/packets?{query}").parse().unwrap();
+            let values = parameters(&uri);
+            let value = |name: &str| Some(values(name).to_string()).filter(|value| !value.is_empty());
+            let answer = packets(&app, value).await.unwrap_or_else(|wrong| *wrong);
+            let status = answer.status().as_u16();
+            let body = axum::body::to_bytes(answer.into_body(), usize::MAX).await.unwrap();
+            let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            let count = body["records"].as_array().map_or(0, Vec::len);
+            (status, body["totalRecords"].as_u64().unwrap_or(0), count)
+        };
+        assert_eq!(ask("").await, (200, 6, 6));
+        assert_eq!(ask("type=tv&pageSize=3&page=2").await, (200, 4, 1));
+        assert_eq!(ask("type=movies").await, (200, 1, 1));
+        assert_eq!(ask("type=x").await, (400, 0, 0));
+        app.model.lock().unwrap().servers[0].channels[0].bots[0]
+            .common
+            .connected = false;
+        assert_eq!(ask("type=tv").await, (200, 0, 0));
+        assert_eq!(ask("type=tv&offline=true").await, (200, 4, 4));
     }
 
     #[tokio::test]
