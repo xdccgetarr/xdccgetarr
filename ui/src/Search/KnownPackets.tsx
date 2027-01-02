@@ -69,6 +69,7 @@ function PacketRow({ packet, state }: { packet: Packet; state?: PacketState }) {
       isOffline={!packet.connected}
       age={packetAge(packet)}
       size={packet.size}
+      error={download.error?.message}
       actions={
         <ReleaseActions
           title={packet.name}

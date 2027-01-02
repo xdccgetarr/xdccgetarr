@@ -22,6 +22,8 @@ interface SearchResultRowProps {
   // seconds, null when not known
   age?: number | null;
   size: number;
+  // why its download was refused: a touch screen does not show the button's title
+  error?: string;
   actions: React.ReactNode;
 }
 
@@ -34,6 +36,7 @@ function SearchResultRow({
   isOffline = false,
   age,
   size,
+  error,
   actions,
 }: SearchResultRowProps) {
   const { longDateFormat, timeFormat } = useUiSettings();
@@ -51,6 +54,8 @@ function SearchResultRow({
 
           {isOffline ? <Label title="The bot is not in its channel now">Offline</Label> : null}
         </div>
+
+        {error ? <div className={styles.error} role="alert">{error}</div> : null}
       </TableRowCell>
 
       <TableRowCell className={styles.age} title={published}>

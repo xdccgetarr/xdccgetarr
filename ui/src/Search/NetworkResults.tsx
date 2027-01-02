@@ -48,6 +48,7 @@ function ReleaseRow({ release, state }: { release: Release; state?: PacketState 
       serverName={release.serverName}
       age={release.age}
       size={release.size}
+      error={grab.error?.message}
       actions={
         <ReleaseActions
           title={release.title}

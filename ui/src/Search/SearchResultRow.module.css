@@ -25,6 +25,20 @@
   overflow-wrap: anywhere;
 }
 
+/* with a mouse the button's title says it */
+.error {
+  display: none;
+  margin-top: 4px;
+  color: var(--dangerColor);
+  overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse) {
+  .error {
+    display: block;
+  }
+}
+
 .age,
 .size {
   composes: cell from 'Components/Table/Cells/TableRowCell.module.css';

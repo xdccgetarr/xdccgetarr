@@ -163,6 +163,35 @@ describe('SearchPage', () => {
     expect(button('Example.2026.mkv').disabled).toBe(true);
   });
 
+  it('says in the row why a download was refused, in both lists, until the next press', async () => {
+    const message = 'The bot offers another file under this number now. Search again.';
+    let answer: () => unknown = () => new Response(JSON.stringify({ message }), { status: 409 });
+    mockApi((method, path) => {
+      if (method === 'GET' && path.startsWith('/packets?')) return packets([packet]);
+      if (method === 'GET' && path.startsWith('/release?')) return [release('p1', 'Example.2026.mkv', 1, 7200)];
+      if (method === 'PUT' || (method === 'POST' && path === '/release')) return answer();
+      return undefined;
+    });
+
+    for (const networks of [false, true]) {
+      const { unmount } = renderAt('/?term=example');
+      await screen.findByText('Example.2026.mkv');
+      if (networks) {
+        fireEvent.click(searchButton());
+        await screen.findByText('2 hours');
+      }
+      fireEvent.click(await screen.findByTitle('Add to download queue'));
+      expect(await within(row('Example.2026.mkv')).findByText(message)).toBeTruthy();
+
+      const refuse = answer;
+      answer = () => NEVER;
+      fireEvent.click(screen.getByTitle(message));
+      await vi.waitFor(() => expect(screen.queryByText(message)).toBeNull());
+      answer = refuse;
+      unmount();
+    }
+  });
+
   it('shows the packets of offline bots when the filter asks for them', async () => {
     const offline = { ...other, connected: false };
     const fetchMock = mockApi((method, path) => {

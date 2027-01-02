@@ -15,6 +15,7 @@ What changed for users. How to upgrade is in [docs/upgrading.md](docs/upgrading.
 - Settings › Downloads: with a Ports File, the help of Ports says that it is not used.
 - On a touch screen, a tap on an icon, a date or a label shows the text that a mouse shows when it rests there.
 - On a phone, the buttons of Unsaved Changes and Restore Backup are no longer squeezed.
+- On a touch screen, the Search page says under a file why its download was refused.
 
 ## 4.3.0
 
