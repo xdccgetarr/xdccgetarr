@@ -2,6 +2,11 @@
 
 What changed for users. How to upgrade is in [docs/upgrading.md](docs/upgrading.md).
 
+## 4.3.0
+
+**Changed**
+- Search in the menu opens your last search with its results; the X in the box clears it.
+
 ## 4.2.0
 
 **New**
