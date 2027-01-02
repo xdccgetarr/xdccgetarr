@@ -33,6 +33,7 @@ use tokio_util::sync::CancellationToken;
 use crate::config::Started;
 use crate::log::{Level, log};
 use crate::login::{Call, Login, cookie, header, internal_error, texts};
+use crate::marks::History;
 use crate::policy::{clipped, name_of};
 use crate::sabnzbd::form::{self, Form, Kind};
 use crate::settings::Settings;
@@ -105,6 +106,7 @@ const ROUTES: &[&str] = &[
     "DELETE /channels/{guid}",
     "GET /bots",
     "GET /packets",
+    "POST /packets/state",
     "PUT /packets/{guid}",
     "GET /files",
     "DELETE /files/{guid}",
@@ -269,6 +271,8 @@ pub struct Web {
     pub instance: String,
     /// when an address was last logged, and by whom
     refused: Mutex<HashMap<(IpAddr, &'static str), Instant>>,
+    /// for the marks of the Search page
+    pub history: Arc<tokio::sync::Mutex<History>>,
 }
 
 /// The web server while it runs.
@@ -295,6 +299,7 @@ impl Server {
             url_base: host.url_base,
             instance: host.instance,
             refused: Mutex::default(),
+            history: Arc::default(),
         });
         let (stop, stopped) = watch::channel(());
         let places = Arc::new(Places::default());

@@ -35,7 +35,7 @@ const NETWORK_SCHEMA: &str = include_str!("network.sql");
 /// The same.
 const GRAB_SCHEMA: &str = include_str!("grab.sql");
 
-type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
+pub type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 type Text = Option<Box<str>>;
 
 /// A table of objects: every one starts with the columns of `Common`, then the parent's GUID, if any.
@@ -589,7 +589,7 @@ impl Store {
     /// Writes what changed since the last batch, all of it or nothing. After a failure, which is false,
     /// the changes wait for the next one.
     pub fn save(&mut self, model: &Mutex<Model>) -> bool {
-        let (mut removed, unsaved, mut ended, mut not_failed, mut grabs) = {
+        let (mut removed, unsaved, ended, mut not_failed, mut grabs) = {
             let mut model = model.lock().unwrap();
             let model = &mut *model;
             let unsaved = take(&mut model.unsaved);
@@ -598,7 +598,8 @@ impl Store {
             (
                 take(&mut model.removed),
                 unsaved,
-                take(&mut model.ended),
+                // they stay there until the history has them
+                model.ended.clone(),
                 take(&mut model.not_failed),
                 take(&mut model.new_grabs),
             )
@@ -610,11 +611,12 @@ impl Store {
         let changes = removed.len() + unsaved.len() + ended.len() + grabs.len();
         let mut locked = model.lock().unwrap();
         let saving = take(&mut locked.saving);
-        if !matches!(written, Ok(true)) {
+        if matches!(written, Ok(true)) {
+            locked.ended.drain(..ended.len());
+        } else {
             removed.append(&mut locked.removed);
-            ended.append(&mut locked.ended);
             not_failed.append(&mut locked.not_failed);
-            (locked.removed, locked.ended, locked.not_failed) = (removed, ended, not_failed);
+            (locked.removed, locked.not_failed) = (removed, not_failed);
             grabs.append(&mut locked.new_grabs);
             locked.new_grabs = grabs;
             for (key, added) in saving {
@@ -795,6 +797,28 @@ impl Store {
             downloads.push((row.get(13)?, download));
         }
         Ok((downloads, total))
+    }
+
+    /// Another one after every change of the history.
+    pub fn history_version(&self) -> Result<[i64; 4]> {
+        let query =
+            "SELECT COUNT(*), IFNULL(MAX(id), 0), IFNULL(MIN(finished), 0), IFNULL(MAX(finished), 0) FROM download";
+        let version = |row: &Row| Ok([row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?]);
+        Ok(self.connection.query_row(query, [], version)?)
+    }
+
+    /// What `of` makes of the name, the path, the size and the end of each finished download.
+    pub fn completed<T>(&self, of: impl Fn(Option<&str>, Option<&str>, i64, NetDate) -> Vec<T>) -> Result<Vec<T>> {
+        let query = "SELECT name, path, size, finished FROM download WHERE completed = 1";
+        let mut query = self.connection.prepare(query)?;
+        let mut rows = query.query([])?;
+        let mut all = Vec::new();
+        while let Some(row) = rows.next()? {
+            let (name, path) = (text(row, 0)?, text(row, 1)?);
+            let finished = NetDate::utc(row.get(3)?);
+            all.extend(of(name.as_deref(), path.as_deref(), row.get(2)?, finished));
+        }
+        Ok(all)
     }
 
     /// Empties the history: how many there were.

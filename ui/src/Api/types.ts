@@ -115,8 +115,14 @@ export interface Release {
   age?: number | null;
   // movies, tv, music, audiobooks, ebooks, other; an archive may have two
   types: string[];
-  // set by the page, not by XG: sent to the download queue from this answer
-  isGrabbed?: boolean;
+}
+
+// of a file on the Search page that is in the download queue, or that the history has as downloaded
+export interface PacketState {
+  guid: string;
+  state: 'queued' | 'downloaded';
+  // when it was; only for downloaded
+  downloaded?: string;
 }
 
 export interface ArrJob {

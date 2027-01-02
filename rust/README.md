@@ -48,6 +48,7 @@ XG is one binary: the IRC connections and downloads, the web server with its API
 | `src/policy.rs` | who needs a login: proxies, local addresses, Allowed Hosts |
 | `src/body.rs` | the JSON body of a request and what is wrong with it |
 | `src/write.rs` | what `/api/v1` changes: networks, channels, packets, files, history, saved searches, API keys |
+| `src/marks.rs` | which files of the Search page are in the download queue or were downloaded |
 | `src/change.rs` | the settings and the file handlers of `/api/v1`: checks, what must be confirmed, saving |
 | `src/connections.rs` | the page Connect: Discord and webhooks, with their secrets masked |
 | `src/connect.rs` | what is sent to Discord and webhooks; Discord shows names and texts as they are, without markdown |

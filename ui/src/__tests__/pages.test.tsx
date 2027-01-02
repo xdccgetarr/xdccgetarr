@@ -133,11 +133,10 @@ describe('SearchPage', () => {
     const headers = [...document.querySelectorAll('thead th')].map((th) => th.textContent);
     expect(headers.slice(0, 3)).toEqual(['Release', 'Age', 'Size']);
 
-    const before = requests(fetchMock, '/packets').length;
     fireEvent.click(screen.getByTitle('Add to download queue'));
-    await vi.waitFor(() => expect(requests(fetchMock, '/packets/p1', 'PUT')).toHaveLength(1));
-    // the packets again, for the icon of the one now queued
-    await vi.waitFor(() => expect(requests(fetchMock, '/packets').length).toBeGreaterThan(before));
+    await vi.waitFor(() =>
+      expect(bodies(fetchMock, '/packets/p1', 'PUT')).toEqual([{ enabled: true, title: 'Example.2026.mkv' }])
+    );
     expect(await screen.findByTitle('Added to download queue')).toBeTruthy();
   });
 
@@ -331,7 +330,7 @@ describe('SearchPage', () => {
 
     fireEvent.click(screen.getByTitle('Add to download queue'));
     expect(await screen.findByTitle('Added to download queue')).toBeTruthy();
-    expect(requests(fetchMock, '/release', 'POST')).toHaveLength(1);
+    expect(bodies(fetchMock, '/release', 'POST')).toEqual([{ guid: 'p1', title: 'Example.2026.mkv' }]);
 
     // every press asks again; the rows, and what was grabbed, stay meanwhile
     fireEvent.click(searchButton());
@@ -482,22 +481,40 @@ describe('SearchPage', () => {
     expect(router.state.location.search).toBe('');
   });
 
-  it('still marks a grabbed file after another page', async () => {
-    mockApi((method, path) => {
-      if (method === 'GET' && path.startsWith('/release?')) return [release('a', 'Example.A.mkv', 1, 60), release('b', 'Example.B.mkv', 2, 60)];
-      if (method === 'POST' && path === '/release') return packet;
+  it("marks what XG has in its queue or downloaded, also when that changes while the page is open", async () => {
+    let states: unknown[] = [{ guid: 'b', state: 'queued' }, { guid: 'c', state: 'downloaded', downloaded: '2026-12-19T21:00:00Z' }];
+    const rows = ['a', 'b', 'c'].map((guid, i) => release(guid, `Example.${guid}.mkv`, i, 60));
+    const fetchMock = mockApi((method, path, body) => {
+      if (method === 'GET' && path.startsWith('/release?')) return rows;
+      if (method === 'POST' && path === '/packets/state') return states;
+      if (method === 'POST' && path === '/release') {
+        if ((body as { guid: string }).guid !== 'a') return undefined;
+        states = [{ guid: 'a', state: 'queued' }, ...states];
+        return packet;
+      }
       return undefined;
     });
     renderAt('/?term=example&mode=networks');
     await askFromLink();
-    await screen.findByText('Example.A.mkv');
-    fireEvent.click(within(row('Example.A.mkv')).getByTitle('Add to download queue'));
-    await screen.findByTitle('Added to download queue');
+    await screen.findByText('Example.a.mkv');
+    const title = (guid: string) => within(row(`Example.${guid}.mkv`)).getByRole('button').getAttribute('title');
+    const titles = (...expected: unknown[]) =>
+      vi.waitFor(() => expect(['a', 'b', 'c'].map(title)).toEqual(expected), { timeout: 5000 });
+    const [add, added, downloaded] = ['Add to download queue', 'Added to download queue', expect.stringMatching(/^Downloaded on Dec \d+ 2026 \d\d:00$/)];
+    await titles(add, added, downloaded);
+    expect(bodies(fetchMock, '/packets/state', 'POST')[0]).toEqual({
+      packets: rows.map(({ guid, title: name, size }) => ({ guid, title: name, size })),
+    });
 
-    await leaveAndComeBack();
-    await screen.findByText('Example.A.mkv');
-    expect(within(row('Example.A.mkv')).getByTitle('Added to download queue')).toBeTruthy();
-    expect(within(row('Example.B.mkv')).getByTitle('Add to download queue')).toBeTruthy();
+    // a press that fails says so, also on a marked row
+    fireEvent.click(within(row('Example.a.mkv')).getByRole('button'));
+    fireEvent.click(within(row('Example.c.mkv')).getByRole('button'));
+    await titles(added, added, 'not found');
+
+    // one finished, one was removed, and another tab queued the third
+    states = [{ guid: 'a', state: 'downloaded', downloaded: '2026-12-20T09:00:00Z' }, { guid: 'c', state: 'queued' }];
+    await titles(downloaded, add, added);
+    expect(requests(fetchMock, '/release')).toHaveLength(1);
   });
 
   it("keeps the networks' answer for more than 5 minutes on another page", async () => {

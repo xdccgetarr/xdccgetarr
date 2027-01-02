@@ -88,12 +88,15 @@ fn is_same(a: &str, b: &str) -> bool {
     a.chars().map(lower).eq(b.chars().map(lower))
 }
 
-/// The sizes that bots announce are rounded, and some say none.
 fn is_same_file(job: &Job, title: &str, size: i64) -> bool {
-    let is_near = || job.size.abs_diff(size) <= job.size.max(size) as u64 / 20;
-    (job.size <= 0 || size <= 0 || is_near())
-        && offer::shrunk(title).len() >= MIN_SHRUNK
-        && is_same_name(job.title(), title)
+    is_one_file((job.title(), job.size), (title, size))
+}
+
+/// Whether two titles and sizes are those of one file. The sizes that bots announce are rounded, and some say
+/// none.
+pub fn is_one_file((a, a_size): (&str, i64), (b, b_size): (&str, i64)) -> bool {
+    let is_near = || a_size.abs_diff(b_size) <= a_size.max(b_size) as u64 / 20;
+    (a_size <= 0 || b_size <= 0 || is_near()) && offer::shrunk(b).len() >= MIN_SHRUNK && is_same_name(a, b)
 }
 
 fn with(guids: &Option<Vec<Uuid>>, guid: Uuid) -> Option<Vec<Uuid>> {
@@ -136,6 +139,17 @@ impl Jobs {
         let active = self.list.iter().filter(|job| job.is_active());
         let packets = active.flat_map(|job| job.other_packets.iter().flatten().chain([&job.packet_guid]));
         packets.copied().collect()
+    }
+
+    /// Whether an active job waits for a packet, or can go on with it. The packet may have another file by now.
+    pub fn has(&self, packet: &Packet) -> bool {
+        let guid = packet.common.guid;
+        let is_same = |job: &Job| {
+            let mut names = [packet.title(), packet.common.name()].into_iter();
+            names.any(|name| is_same_name(job.title(), name))
+        };
+        let mut active = self.list.iter().filter(|job| job.is_active());
+        active.any(|job| (job.packet_guid == guid || has(&job.other_packets, guid)) && is_same(job))
     }
 
     pub fn categories(&self) -> Vec<String> {

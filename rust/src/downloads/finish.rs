@@ -124,6 +124,14 @@ fn names(name: &str) -> impl Iterator<Item = String> {
     })
 }
 
+/// The name that one of these was made from, none for the first.
+pub fn first_name(name: &str) -> Option<String> {
+    let (stem, extension) = name.split_at(name.rfind('.').unwrap_or(name.len()));
+    let (first, number) = stem.strip_suffix(')')?.rsplit_once("_(")?;
+    let is_number = !number.starts_with('0') && !number.is_empty() && number.bytes().all(|c| c.is_ascii_digit());
+    is_number.then(|| format!("{first}{extension}"))
+}
+
 fn rename_free(from: &Path, folder: &Path, name: &str) -> io::Result<PathBuf> {
     for name in names(name) {
         let to = folder.join(name);

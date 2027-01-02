@@ -37,6 +37,7 @@ use crate::settings::Settings;
 use crate::store::Download;
 use crate::{App, arr_jobs, names, space};
 use finish::Moved;
+pub use finish::first_name;
 use handlers::Handler;
 use passive::{Passive, Token};
 use transfer::{End, TIMEOUT};
@@ -561,7 +562,8 @@ fn ended(app: &Arc<App>, start: Start, end: End, remove: bool, again: bool) {
             let file = &mut model.files[f];
             speed = std::mem::take(&mut file.speed);
             file.packet = None;
-            file.common.connected = false;
+            // a complete one waits for its move from here on: see finish()
+            file.common.connected = end == End::Complete && !remove && !again;
             model.touch(Key::File(f));
         }
         if given_up.is_some()
@@ -785,7 +787,12 @@ fn switch_off(model: &mut Model, bot: BotId, packet: Uuid) -> Option<(BotAt, usi
 /// Disables a packet that failed, and says what the history gets, if anything. None when it is so already.
 pub fn take_off(model: &mut Model, bot: BotId, packet: Uuid, goes_on: bool) -> Option<Option<Box<Download>>> {
     let (bot, p) = switch_off(model, bot, packet)?;
-    Some(stopped(model, bot, p, goes_on).map(Box::new))
+    let found = &model.bot(bot).packets[p];
+    let mut others = model.files.iter().filter(|file| file.packet != Some(packet));
+    // from another bot, or complete: nothing failed
+    let is_coming = others.any(|file| file.common.connected && is_file(found, file));
+    let record = stopped(model, bot, p, goes_on);
+    Some(record.filter(|_| !is_coming).map(Box::new))
 }
 
 /// What follows for a packet that was given up. For the history, unless jobs wanted it: they go on with

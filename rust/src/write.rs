@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use serde_json::Value;
 use uuid::Uuid;
 
 use crate::body::Body;
@@ -15,7 +16,9 @@ use crate::networks::definition::{ENGINES, WRONG_SEASON, bare, is_season};
 use crate::server::Web;
 use crate::store::{Store, describe};
 use crate::web::{Answer, answer, api_key, api_key_id, channel, error, find, packet_resource, search, server, wrong};
-use crate::{App, change, connections, downloads, irc, system};
+use crate::{App, change, connections, downloads, irc, marks, system};
+
+const ANOTHER_FILE: &str = "The bot offers another file under this number now. Search again.";
 
 /// The answer to a route that changes something, none for one that is no route. `name` is the last
 /// part of the path.
@@ -29,6 +32,7 @@ pub async fn write(web: &Arc<Web>, route: &str, name: &str, call: &Call) -> Opti
         "POST /channels" => add_channel(app, body),
         "PUT /channels/{guid}" => change_channel(app, name, body),
         "DELETE /channels/{guid}" => remove_channel(app, name),
+        "POST /packets/state" => marks::answer(web, body).await,
         "PUT /packets/{guid}" => enable_packet(app, name, body),
         "POST /release" => download(app, body),
         "DELETE /files/{guid}" => remove_file(app, name).await,
@@ -329,13 +333,14 @@ fn remove_channel(app: &Arc<App>, guid: &str) -> Answer {
     done()
 }
 
-fn enable_packet(app: &App, guid: &str, body: Body) -> Answer {
+fn enable_packet(app: &App, guid: &str, mut body: Body) -> Answer {
     let place = find(guid, packets(&app.model.lock().unwrap()), |packet| packet.1)?.0;
-    switch_packet(app, place, enabled(body)?)
+    let title = title(&mut body);
+    switch_packet(app, place, enabled(body)?, title)
 }
 
 fn download(app: &App, mut body: Body) -> Answer {
-    let guid = body.guid("guid");
+    let (guid, title) = (body.guid("guid"), title(&mut body));
     require(&mut body, guid.is_some(), "guid is required")?;
     let place = {
         let model = app.model.lock().unwrap();
@@ -343,15 +348,34 @@ fn download(app: &App, mut body: Body) -> Answer {
         place.map(|(place, _)| place)
     };
     match place {
-        Some(place) => switch_packet(app, place, true),
+        Some(place) => switch_packet(app, place, true, title),
         None => Err(Box::new(error(StatusCode::NOT_FOUND, "Unknown packet"))),
     }
 }
 
-/// Asks for a packet, or stops its download.
-fn switch_packet(app: &App, (bot, packet): (BotId, Uuid), enabled: bool) -> Answer {
+/// Any text: it only has to be the one of the list.
+fn title(body: &mut Body) -> Option<String> {
+    match body.field("title")? {
+        Value::String(title) => return Some(title),
+        _ => body.wrong.push("title must be a string".into()),
+    }
+    None
+}
+
+/// Asks for a packet, or stops its download. `title` is that of the list it was chosen from, if known.
+fn switch_packet(app: &App, (bot, packet): (BotId, Uuid), enabled: bool, title: Option<String>) -> Answer {
     if enabled {
-        downloads::enable(app, bot, packet);
+        let is_coming = {
+            let model = app.model.lock().unwrap();
+            let (_, found) = model.packet(bot, packet).ok_or_else(gone)?;
+            if title.is_some_and(|title| !title.is_empty() && !marks::is_still(found, &title)) {
+                return Err(Box::new(error(StatusCode::CONFLICT, ANOTHER_FILE)));
+            }
+            marks::is_coming(&model, found)
+        };
+        if !is_coming {
+            downloads::enable(app, bot, packet);
+        }
     } else {
         downloads::cancel(app, bot, packet);
     }
@@ -478,6 +502,63 @@ fn enable_api_key(app: &App, id: &str, body: Body) -> Answer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::downloads::tests::Test;
+    use crate::model::File;
+
+    /// The body of a press, and what it is answered.
+    fn press(test: &Test, body: String) -> StatusCode {
+        let answer = download(&test.app, Body::new(body.as_bytes()));
+        answer.unwrap_or_else(|error| *error).status()
+    }
+
+    #[test]
+    fn a_file_on_its_way_is_not_asked_for_again() {
+        let test = Test::new();
+        let title = "Some.Show.S01E01.mkv";
+        let packets = [0; 2].map(|_| test.packet(title, 1000));
+        let change = |connected, sender| {
+            let mut model = test.app.model.lock().unwrap();
+            for (bot, packet) in packets {
+                let at = model.packet(bot, packet).unwrap().0;
+                let common = &mut model.packet_mut(at).common;
+                (common.enabled, common.connected) = (false, sender == Some(packet));
+            }
+            let mut file = File::new(title, "part", 1010);
+            (file.common.connected, file.packet) = (connected, sender);
+            model.files = vec![file];
+        };
+        // what the bots announce is rounded
+        for (connected, sender, asks) in [
+            (true, None, [false, false]),
+            (true, Some(packets[0].1), [true, false]),
+            // not moved, or a part
+            (false, None, [true, true]),
+        ] {
+            change(connected, sender);
+            for (packet, asks) in packets.into_iter().zip(asks) {
+                let body = format!(r#"{{"guid": "{}"}}"#, packet.1);
+                assert_eq!(press(&test, body), StatusCode::OK);
+                assert_eq!(test.is_wanted(packet), asks, "{connected} {sender:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_number_that_has_another_file_by_now() {
+        let test = Test::new();
+        let packet = test.packet("Some.Show.S01E01.mkv", 1000);
+        for (title, status) in [
+            (r#""Some.Show.S01E00.mkv""#, StatusCode::CONFLICT),
+            ("7", StatusCode::BAD_REQUEST),
+            (r#""some show s01e01.mkv""#, StatusCode::OK),
+            ("null", StatusCode::OK),
+        ] {
+            downloads::cancel(&test.app, packet.0, packet.1);
+            let body = format!(r#"{{"guid": "{}", "title": {title}}}"#, packet.1);
+            assert_eq!(press(&test, body), status, "{title}");
+            assert_eq!(test.is_wanted(packet), status == StatusCode::OK, "{title}");
+        }
+    }
 
     #[test]
     fn a_channel_keeps_its_signs() {

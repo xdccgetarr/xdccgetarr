@@ -1,9 +1,9 @@
 // The packets XG knows that match the term, searched as it is typed: XG sorts and
 // pages them; offline bots only when the filter asks for them. A saved search adds
 // the size a packet must exceed.
-import React, { useCallback, useState } from 'react';
-import { usePackets, useDownloadPacket } from 'Api/hooks';
-import { Packet } from 'Api/types';
+import React, { useCallback, useMemo, useState } from 'react';
+import { useDownloadPacket, usePackets, usePacketStates } from 'Api/hooks';
+import { Packet, PacketState } from 'Api/types';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import Column from 'Components/Table/Column';
 import Table from 'Components/Table/Table';
@@ -56,7 +56,7 @@ function packetAge(packet: Packet) {
   return Number.isNaN(time) ? null : Math.max(0, (Date.now() - time) / 1000);
 }
 
-function PacketRow({ packet }: { packet: Packet }) {
+function PacketRow({ packet, state }: { packet: Packet; state?: PacketState }) {
   const download = useDownloadPacket();
 
   return (
@@ -72,12 +72,9 @@ function PacketRow({ packet }: { packet: Packet }) {
       actions={
         <ReleaseActions
           title={packet.name}
-          isGrabbing={download.isPending}
-          // in XG's queue already: asking again would change nothing
-          isGrabbed={download.isSuccess || packet.enabled}
-          isDisabled={packet.enabled}
-          grabError={download.error?.message}
-          onGrabPress={() => download.mutate(packet.guid)}
+          guid={packet.guid}
+          state={state}
+          grab={download}
         />
       }
     />
@@ -106,6 +103,9 @@ function KnownPackets({ term, size }: KnownPacketsProps) {
     size,
     type: type === 'all' ? undefined : type,
   });
+  const { data: states } = usePacketStates(
+    useMemo(() => (data?.records ?? []).map(({ guid, name, size }) => ({ guid, title: name, size })), [data])
+  );
   const sizeDetail = size > 0 ? `Larger than ${formatBytes(size)}` : undefined;
 
   const totalPages = data ? Math.max(1, Math.ceil(data.totalRecords / PAGE_SIZE)) : 1;
@@ -150,7 +150,7 @@ function KnownPackets({ term, size }: KnownPacketsProps) {
           >
             <TableBody>
               {data.records.map((packet) => (
-                <PacketRow key={packet.guid} packet={packet} />
+                <PacketRow key={packet.guid} packet={packet} state={states?.[packet.guid]} />
               ))}
             </TableBody>
           </Table>

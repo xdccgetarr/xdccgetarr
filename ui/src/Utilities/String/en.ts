@@ -48,6 +48,7 @@ const strings: Record<string, string> = {
   "DisabledForLocalAddresses": "Disabled for Local Addresses",
   "DisabledForLocalhost": "Disabled for Localhost",
   "Docker": "Docker",
+  "DownloadedOn": "Downloaded on {date}",
   "Duration": "Duration",
   "EditCustomFilterName": "Edit Custom Filter, {name}",
   "Enable": "Enable",

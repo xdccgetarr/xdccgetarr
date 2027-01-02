@@ -2,8 +2,8 @@
 // Sonarr's interactive search shows an indexer search: sorted and filtered here,
 // in the order XG sends until a column is picked.
 import React, { useMemo, useState } from 'react';
-import { useGrabRelease, useReleases } from 'Api/hooks';
-import { Release } from 'Api/types';
+import { useGrabRelease, usePacketStates, useReleases } from 'Api/hooks';
+import { PacketState, Release } from 'Api/types';
 import Alert from 'Components/Alert';
 import TextInput from 'Components/Form/TextInput';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
@@ -36,7 +36,7 @@ const SORT_VALUES: SortValues<Release> = {
   size: (release) => release.size,
 };
 
-function ReleaseRow({ release }: { release: Release }) {
+function ReleaseRow({ release, state }: { release: Release; state?: PacketState }) {
   const grab = useGrabRelease();
 
   return (
@@ -51,10 +51,9 @@ function ReleaseRow({ release }: { release: Release }) {
       actions={
         <ReleaseActions
           title={release.title}
-          isGrabbing={grab.isPending}
-          isGrabbed={grab.isSuccess || !!release.isGrabbed}
-          grabError={grab.error?.message}
-          onGrabPress={() => grab.mutate(release.guid)}
+          guid={release.guid}
+          state={state}
+          grab={grab}
         />
       }
     />
@@ -67,6 +66,10 @@ interface NetworkResultsProps {
 
 function NetworkResults({ term }: NetworkResultsProps) {
   const { data, error, isFetching, isPaused } = useReleases(term);
+  // of all of them: a filter or a sort asks nothing
+  const { data: states } = usePacketStates(
+    useMemo(() => (data ?? []).map(({ guid, title, size }) => ({ guid, title, size })), [data])
+  );
   const { type } = useSearchOptions();
   const lastSearch = useLastSearch();
   const { keepView } = useLastSearchActions();
@@ -171,7 +174,7 @@ function NetworkResults({ term }: NetworkResultsProps) {
         >
           <TableBody>
             {releases.map((release) => (
-              <ReleaseRow key={release.guid} release={release} />
+              <ReleaseRow key={release.guid} release={release} state={states?.[release.guid]} />
             ))}
           </TableBody>
         </Table>

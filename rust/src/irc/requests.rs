@@ -937,7 +937,7 @@ mod tests {
         model.files[0].common.connected = true;
         says(&mut client, &mut model, offer);
         assert_eq!(wanted(&model), [false]);
-        assert!(matches!(client.events[..], [Event::Disabled(..)]));
+        assert!(matches!(client.events[..], [Event::Disabled(_, None)]));
     }
 
     #[test]

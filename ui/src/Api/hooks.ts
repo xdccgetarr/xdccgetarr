@@ -27,6 +27,7 @@ import {
   LogFile,
   NetworkDefinition,
   Packet,
+  PacketState,
   Paged,
   Release,
   SavedSearch,
@@ -38,6 +39,10 @@ import {
   XgFile,
   XgNotification,
 } from './types';
+
+const PACKET_STATES = ['packetStates'];
+
+type PacketStates = Record<string, PacketState | undefined>;
 
 export function useAuth() {
   return useQuery({
@@ -318,48 +323,57 @@ export function useIsAskingNetworks(term: string) {
   return useIsFetching({ queryKey: ['release', term] }) > 0;
 }
 
-// One per row, as Sonarr's useGrabRelease: each row spins, succeeds or fails
-// alone. The packet's icon turns to "downloading" and the queue gets the file
-export function useDownloadPacket() {
-  const queryClient = useQueryClient();
+// What XG has of the files shown: in its queue, or downloaded. Asked again and again, of XG
+// only: a download starts and ends, and another tab or an *arr app queues a file. With the
+// title, as a bot may have given the packet's number to another file
+export function usePacketStates(packets: { guid: string; title: string; size: number }[]) {
+  return useQuery({
+    queryKey: [...PACKET_STATES, packets],
+    queryFn: async () => {
+      const states = await api<PacketState[]>('POST', '/packets/state', { packets });
 
-  return useMutation({
-    mutationFn: (guid: string) =>
-      api<unknown>('PUT', `/packets/${guid}`, { enabled: true }),
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['files'] }),
-        queryClient.invalidateQueries({ queryKey: ['packets'] }),
-      ]),
+      return Object.fromEntries(states.map((state) => [state.guid, state])) as PacketStates;
+    },
+    enabled: packets.length > 0,
+    refetchInterval: 3000,
+    // a hidden tab does not ask
+    refetchOnWindowFocus: true,
+    // the next page or search may have some of the files
+    placeholderData: (previous) => previous,
   });
 }
 
-// One per row too; a release is a packet XG knows now, enabled by the grab
-export function useGrabRelease() {
+// One per row, as Sonarr's useGrabRelease: each row spins, succeeds or fails alone
+// With the title of the row: XG refuses when the bot has given the number to another file
+export type Grabbed = { guid: string; title: string };
+
+function useGrab(mutationFn: (grabbed: Grabbed) => Promise<unknown>) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (guid: string) => api<unknown>('POST', '/release', { guid }),
-    onSuccess: (_, guid) => {
-      // in the kept answers too, for when the page is left. Not setQueryData: it
-      // would clear the error of a failed ask, shown above them
-      queryClient
-        .getQueryCache()
-        .findAll({ queryKey: ['release'] })
-        .forEach((kept) => {
-          const releases = kept.state.data as Release[] | undefined;
+    mutationFn,
+    onSuccess: async (_, { guid }) => {
+      // an answer from before the grab must not come after it
+      await queryClient.cancelQueries({ queryKey: PACKET_STATES });
+      // what the button did, until XG says it
+      queryClient.setQueriesData<PacketStates>({ queryKey: PACKET_STATES }, (states) => ({
+        ...states,
+        [guid]: { guid, state: 'queued' },
+      }));
 
-          kept.setState({
-            data: releases?.map((release) => (release.guid === guid ? { ...release, isGrabbed: true } : release)),
-          });
-        });
-
-      return Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['files'] }),
-        queryClient.invalidateQueries({ queryKey: ['packets'] }),
-      ]);
+      queryClient.invalidateQueries({ queryKey: ['files'] });
+      queryClient.invalidateQueries({ queryKey: PACKET_STATES });
     },
   });
+}
+
+export function useDownloadPacket() {
+  return useGrab(({ guid, title }) => api<unknown>('PUT', `/packets/${guid}`, { enabled: true, title }));
+}
+
+// A release is a packet XG knows now, enabled by the grab
+export function useGrabRelease() {
+  return useGrab((grabbed) => api<unknown>('POST', '/release', grabbed));
 }
 
 // Downloads change every second: polled while the page is open, unless a modal

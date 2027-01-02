@@ -110,7 +110,7 @@ const history = Array.from({ length: 57 }, (_, i) => {
   return {
     id: 57 - i,
     nzoId: manual ? null : `xg_h${i}`,
-    name: i === 0 ? longName : show ? `Example.Show.2x${String(10 - (i % 10)).padStart(2, '0')}.iTALiAN.1080p.WEB-DL.x264-EX.mkv` : `Example.Movie.${1990 + i}.iTALiAN.1080p.BluRay.x264-EX.mkv`,
+    name: i === 0 ? longName : i === 5 ? 'Example.Movie.2001.iTALiAN.1080p.WEB-DL.x264-EX.mkv' : show ? `Example.Show.2x${String(10 - (i % 10)).padStart(2, '0')}.iTALiAN.1080p.WEB-DL.x264-EX.mkv` : `Example.Movie.${1990 + i}.iTALiAN.1080p.BluRay.x264-EX.mkv`,
     category: manual ? null : show ? 'sonarr' : 'radarr',
     manual,
     bot: show ? 'EX|Serie|02' : 'EX|Film|03',
@@ -591,7 +591,18 @@ export function fixtures(method, route, body) {
     return { page, pageSize, totalRecords: found.length, records: found.slice((page - 1) * pageSize, page * pageSize) };
   }
   const packet = path.match(/^\/packets\/(\w+)$/);
-  if (method === 'PUT' && packet) return packets.find((p) => p.guid === packet[1]);
+  if (method === 'PUT' && packet) {
+    const found = packets.find((p) => p.guid === packet[1]);
+    if (found) found.enabled = true;
+    return found;
+  }
+  if (method === 'POST' && path === '/packets/state') {
+    return body.packets.flatMap(({ guid, title }) => {
+      if (packets.find((p) => p.guid === guid)?.enabled) return [{ guid, state: 'queued' }];
+      const done = history.find((j) => j.name === title && j.status === 'completed');
+      return done ? [{ guid, state: 'downloaded', downloaded: done.completed }] : [];
+    });
+  }
   if (method === 'GET' && path === '/release') {
     // the networks answer for the online bots only, as XG
     return matching(params).filter((p) => p.connected).slice(0, 8).map((p) => ({
@@ -600,7 +611,12 @@ export function fixtures(method, route, body) {
     }));
   }
   // a bot that left between the search and the grab
-  if (method === 'POST' && path === '/release') return body?.guid === 'p3' ? { status: 404, message: 'Unknown packet' } : {};
+  if (method === 'POST' && path === '/release') {
+    if (body?.guid === 'p3') return { status: 404, message: 'Unknown packet' };
+    const found = packets.find((p) => p.guid === body?.guid);
+    if (found) found.enabled = true;
+    return found;
+  }
   if (method === 'GET' && path === '/files') return files;
   const file = path.match(/^\/files\/(\w+)$/);
   if (method === 'DELETE' && file) {

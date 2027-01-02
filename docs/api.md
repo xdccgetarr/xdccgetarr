@@ -44,9 +44,10 @@ curl -b jar -H 'X-Requested-With: curl' http://localhost:5556/api/v1/system/stat
 | `GET /bots?channel=` | the bots of a channel |
 | `GET /networks` | the networks XG knows: your [network files](networks.md) in use, and those that come with XG (`file` is `null`) |
 | `GET /packets?term=&bot=&size=&offline=&type=&page=&pageSize=&sortKey=&sortDirection=` | search the known packets: `-word` leaves out, `**` stands for a number of two digits, such as 01; `type` is `movies`, `tv`, `music`, `audiobooks`, `ebooks` or `other` |
-| `PUT /packets/{guid}` | `{enabled}`: start or cancel the download |
+| `PUT /packets/{guid}` | `{enabled, title}`: start or cancel the download. `title` is optional, see `POST /release` |
+| `POST /packets/state` | `{packets: [{guid, title, size}]}`, 100 at most: those that are in the download queue (`queued`), or that the history has as downloaded (`downloaded`, with the date), in both cases also from another bot. The title and the size are those of the list the packet came from |
 | `GET /release?term=&season=&ep=` | search as Prowlarr does; it asks the search engines or the bots, and takes up to a minute |
-| `POST /release` | `{guid}`: download a result |
+| `POST /release` | `{guid, title}`: download a result. `title` is optional, the one that the list showed: if the bot has given the number to another file since, the answer is an error (409) and nothing is downloaded. Nothing is asked for either when the file is on its way already |
 | `GET`, `POST /searches`; `PUT`, `DELETE /searches/{guid}` | saved searches, `{name, size}` |
 
 ## Downloads and events

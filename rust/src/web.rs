@@ -651,7 +651,7 @@ async fn packets(app: &App, query: impl Fn(&str) -> Option<String>) -> Answer {
     Ok(answer(StatusCode::OK, &page))
 }
 
-fn places(model: &Model) -> impl Iterator<Item = (&Server, &Channel, &Bot)> {
+pub fn places(model: &Model) -> impl Iterator<Item = (&Server, &Channel, &Bot)> {
     model.servers.iter().flat_map(|server| {
         let channels = server.channels.iter();
         channels.flat_map(move |channel| channel.bots.iter().map(move |bot| (server, channel, bot)))
@@ -831,13 +831,8 @@ fn ignoring_case(a: &str, b: &str) -> Ordering {
     a.chars().map(upper).cmp(b.chars().map(upper))
 }
 
-async fn history(web: &Web, query: impl Fn(&str) -> Option<String>) -> Answer {
-    // each has memory of its own to sort a long history
-    static READS: Semaphore = Semaphore::const_new(2);
-    let (page, page_size) = paging(&query)?;
-    let sort_key = choice(&query, "sortKey", "completed", &DOWNLOAD_SORT_KEYS.map(|key| key.0))?;
-    let sort_direction = choice(&query, "sortDirection", DESCENDING, &[ASCENDING, DESCENDING])?;
-    let filter = choice(&query, "filter", "all", &DOWNLOAD_FILTERS.map(|filter| filter.0))?;
+/// Where the history is, and the date from which on it has the downloads.
+pub fn history_of(web: &Web) -> (String, NetDate) {
     let (path, days) = {
         let settings = web.login.settings();
         (Store::path(&settings.folder), settings.number("HistoryMaxAge"))
@@ -849,6 +844,17 @@ async fn history(web: &Web, query: impl Fn(&str) -> Option<String>) -> Answer {
         }
         _ => NetDate(0),
     };
+    (path, oldest)
+}
+
+async fn history(web: &Web, query: impl Fn(&str) -> Option<String>) -> Answer {
+    // each has memory of its own to sort a long history
+    static READS: Semaphore = Semaphore::const_new(2);
+    let (page, page_size) = paging(&query)?;
+    let sort_key = choice(&query, "sortKey", "completed", &DOWNLOAD_SORT_KEYS.map(|key| key.0))?;
+    let sort_direction = choice(&query, "sortDirection", DESCENDING, &[ASCENDING, DESCENDING])?;
+    let filter = choice(&query, "filter", "all", &DOWNLOAD_FILTERS.map(|filter| filter.0))?;
+    let (path, oldest) = history_of(web);
     let place = READS.acquire().await.expect("it is never closed");
     // a connection of its own: the store writes at the same time
     let read = aside(place, move || {
