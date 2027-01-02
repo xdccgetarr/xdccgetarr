@@ -115,6 +115,8 @@ export interface Release {
   age?: number | null;
   // movies, tv, music, audiobooks, ebooks, other; an archive may have two
   types: string[];
+  // set by the page, not by XG: sent to the download queue from this answer
+  isGrabbed?: boolean;
 }
 
 export interface ArrJob {

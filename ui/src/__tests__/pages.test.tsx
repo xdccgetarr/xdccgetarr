@@ -95,6 +95,14 @@ describe('SearchPage', () => {
     fireEvent.click(searchButton());
   };
 
+  // another page and back, both by the menu
+  const leaveAndComeBack = async () => {
+    fireEvent.click(screen.getByRole('link', { name: 'Networks' }));
+    await vi.waitFor(() => expect(screen.queryByLabelText('Search term')).toBeNull());
+    fireEvent.click(screen.getByRole('link', { name: 'Search' }));
+    await screen.findByLabelText('Search term');
+  };
+
   it('shows what it can do until a term is typed', async () => {
     const fetchMock = mockApi(() => undefined);
     renderAt('/');
@@ -441,7 +449,7 @@ describe('SearchPage', () => {
     expect(router.state.location.search).toBe('?term=example');
     expect(await screen.findByText('Example.2026.mkv')).toBeTruthy();
 
-    // the sidebar's link to the search: an empty box
+    // the logo's link: an empty box
     await act(() => router.navigate('/'));
     await vi.waitFor(() => expect(box().value).toBe(''));
     await pause();
@@ -449,6 +457,86 @@ describe('SearchPage', () => {
     expect(shown.filter((search) => search !== '' && search !== '?term=example')).toEqual([]);
     expect(router.state.location.search).toBe('');
     expect(screen.getByText(/Known files are listed as you type/)).toBeTruthy();
+  });
+
+  it('opens the last search from the menu without asking again, until the X clears it', async () => {
+    const fetchMock = mockApi((method, path) => {
+      if (method === 'GET' && path.startsWith('/release?')) return [release('a', 'Example.A.mkv', 1, 60), release('b', 'Example.B.mkv', 2, 60)];
+      return undefined;
+    });
+    const router = renderRouterAt('/?term=example&mode=networks');
+    await askFromLink();
+    await screen.findByText('Example.A.mkv');
+    fireEvent.change(screen.getByLabelText('Filter releases by title'), { target: { value: '.b' } });
+
+    await leaveAndComeBack();
+    expect(router.state.location.search).toBe('?term=example&mode=networks');
+    expect(await screen.findByText('Example.B.mkv')).toBeTruthy();
+    expect(screen.queryByText('Example.A.mkv')).toBeNull();
+    expect(requests(fetchMock, '/release')).toHaveLength(1);
+
+    fireEvent.click(screen.getByLabelText('Clear search'));
+    await vi.waitFor(() => expect(router.state.location.search).toBe(''));
+    await leaveAndComeBack();
+    expect(await screen.findByText(/Known files are listed as you type/)).toBeTruthy();
+    expect(router.state.location.search).toBe('');
+  });
+
+  it('still marks a grabbed file after another page', async () => {
+    mockApi((method, path) => {
+      if (method === 'GET' && path.startsWith('/release?')) return [release('a', 'Example.A.mkv', 1, 60), release('b', 'Example.B.mkv', 2, 60)];
+      if (method === 'POST' && path === '/release') return packet;
+      return undefined;
+    });
+    renderAt('/?term=example&mode=networks');
+    await askFromLink();
+    await screen.findByText('Example.A.mkv');
+    fireEvent.click(within(row('Example.A.mkv')).getByTitle('Add to download queue'));
+    await screen.findByTitle('Added to download queue');
+
+    await leaveAndComeBack();
+    await screen.findByText('Example.A.mkv');
+    expect(within(row('Example.A.mkv')).getByTitle('Added to download queue')).toBeTruthy();
+    expect(within(row('Example.B.mkv')).getByTitle('Add to download queue')).toBeTruthy();
+  });
+
+  it("keeps the networks' answer for more than 5 minutes on another page", async () => {
+    const fetchMock = mockApi((method, path) =>
+      method === 'GET' && path.startsWith('/release?') ? [release('a', 'Example.A.mkv', 1, 60)] : undefined
+    );
+    renderAt('/?term=example&mode=networks');
+    await askFromLink();
+    await screen.findByText('Example.A.mkv');
+    // from here: an answer no page uses goes after 5 minutes
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    try {
+      fireEvent.click(screen.getByRole('link', { name: 'Networks' }));
+      await vi.waitFor(() => expect(screen.queryByLabelText('Search term')).toBeNull());
+      await act(() => vi.advanceTimersByTimeAsync(6 * 60 * 1000));
+    } finally {
+      vi.useRealTimers();
+    }
+
+    fireEvent.click(screen.getByRole('link', { name: 'Search' }));
+    expect(await screen.findByText('Example.A.mkv')).toBeTruthy();
+    expect(requests(fetchMock, '/release')).toHaveLength(1);
+  });
+
+  it('goes on asking the networks while another page is open', async () => {
+    let answer: (response: Response) => void = () => {};
+    const fetchMock = mockApi((method, path) =>
+      method === 'GET' && path.startsWith('/release?')
+        ? new Promise<Response>((resolve) => (answer = resolve))
+        : undefined
+    );
+    renderAt('/?term=example&mode=networks');
+    await askFromLink();
+    await leaveAndComeBack();
+    expect(searchButton().disabled).toBe(true);
+    await act(async () => answer(new Response(JSON.stringify([release('a', 'Example.A.mkv', 1, 60)]))));
+    expect(await screen.findByText('Example.A.mkv')).toBeTruthy();
+    expect(requests(fetchMock, '/release')).toHaveLength(1);
   });
 
   it('sorts and filters what the networks found', async () => {

@@ -7,6 +7,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { api, apiBlob, apiUpload, query } from './client';
 import { useUiSettings } from 'Settings/UI/uiSettings';
 import { rangeBounds, StatsRange } from 'System/Stats/statsData';
@@ -73,10 +74,17 @@ export function useResetPassword() {
 
 export function useLogout() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const { search } = useLocation();
 
   return useMutation({
     mutationFn: () => api<void>('POST', '/logout'),
     onSuccess: () => {
+      // the search in the URL is not for who logs in next
+      if (search) {
+        navigate({ search: '' }, { replace: true });
+      }
+
       queryClient.setQueryData(['auth'], { loggedIn: false });
       queryClient.removeQueries({
         predicate: (query) => query.queryKey[0] !== 'auth',
@@ -332,11 +340,25 @@ export function useGrabRelease() {
 
   return useMutation({
     mutationFn: (guid: string) => api<unknown>('POST', '/release', { guid }),
-    onSuccess: () =>
-      Promise.all([
+    onSuccess: (_, guid) => {
+      // in the kept answers too, for when the page is left. Not setQueryData: it
+      // would clear the error of a failed ask, shown above them
+      queryClient
+        .getQueryCache()
+        .findAll({ queryKey: ['release'] })
+        .forEach((kept) => {
+          const releases = kept.state.data as Release[] | undefined;
+
+          kept.setState({
+            data: releases?.map((release) => (release.guid === guid ? { ...release, isGrabbed: true } : release)),
+          });
+        });
+
+      return Promise.all([
         queryClient.invalidateQueries({ queryKey: ['files'] }),
         queryClient.invalidateQueries({ queryKey: ['packets'] }),
-      ]),
+      ]);
+    },
   });
 }
 

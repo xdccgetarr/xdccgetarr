@@ -1,7 +1,7 @@
 // What the networks answered (their bots' search commands and xdcc.eu), as
 // Sonarr's interactive search shows an indexer search: sorted and filtered here,
 // in the order XG sends until a column is picked.
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useGrabRelease, useReleases } from 'Api/hooks';
 import { Release } from 'Api/types';
 import Alert from 'Components/Alert';
@@ -15,6 +15,7 @@ import { kinds } from 'Helpers/Props';
 import { SortDirection } from 'Helpers/Props/sortDirections';
 import { InputChanged } from 'typings/inputs';
 import sortByValue, { SortValues } from 'Utilities/Array/sortByValue';
+import { ReleaseView, useLastSearch, useLastSearchActions } from './lastSearch';
 import ReleaseActions from './ReleaseActions';
 import { NoResults, ResultsLabel, SearchError, typeLabel } from './SearchStates';
 import SearchResultRow from './SearchResultRow';
@@ -51,18 +52,13 @@ function ReleaseRow({ release }: { release: Release }) {
         <ReleaseActions
           title={release.title}
           isGrabbing={grab.isPending}
-          isGrabbed={grab.isSuccess}
+          isGrabbed={grab.isSuccess || !!release.isGrabbed}
           grabError={grab.error?.message}
           onGrabPress={() => grab.mutate(release.guid)}
         />
       }
     />
   );
-}
-
-interface ReleaseSort {
-  sortKey?: string;
-  sortDirection: SortDirection;
 }
 
 interface NetworkResultsProps {
@@ -72,12 +68,13 @@ interface NetworkResultsProps {
 function NetworkResults({ term }: NetworkResultsProps) {
   const { data, error, isFetching, isPaused } = useReleases(term);
   const { type } = useSearchOptions();
-  const [filter, setFilter] = useState('');
-  // as Sonarr's release store: for as long as the results are shown
-  const [sort, setSort] = useState<ReleaseSort>({
-    sortKey: undefined,
-    sortDirection: 'ascending',
-  });
+  const lastSearch = useLastSearch();
+  const { keepView } = useLastSearchActions();
+  // as it was left, when this is the last search again
+  const [view, setView] = useState<ReleaseView>(
+    () => (lastSearch?.term === term && lastSearch.view) || { filter: '', sortDirection: 'ascending' }
+  );
+  const { filter, sortKey, sortDirection } = view;
 
   const ofType = useMemo(
     () => (data ?? []).filter((release) => type === 'all' || release.types.includes(type)),
@@ -86,21 +83,25 @@ function NetworkResults({ term }: NetworkResultsProps) {
 
   // Sonarr's Filter releases by title, on what the sort left
   const releases = useMemo(() => {
-    const sorted = sortByValue(ofType, SORT_VALUES, sort.sortKey, sort.sortDirection);
+    const sorted = sortByValue(ofType, SORT_VALUES, sortKey, sortDirection);
     const trimmedFilter = filter.trim().toLowerCase();
 
     return trimmedFilter
       ? sorted.filter((release) => release.title.toLowerCase().includes(trimmedFilter))
       : sorted;
-  }, [ofType, sort, filter]);
+  }, [ofType, sortKey, sortDirection, filter]);
 
-  const handleSortPress = useCallback((sortKey: string, sortDirection?: SortDirection) => {
-    setSort((current) => applySort(current, sortKey, sortDirection) as ReleaseSort);
-  }, []);
+  const changeView = (change: Partial<ReleaseView>) => {
+    const changed = { ...view, ...change };
 
-  const handleFilterChange = useCallback(({ value }: InputChanged<string>) => {
-    setFilter(value);
-  }, []);
+    setView(changed);
+    keepView(changed);
+  };
+
+  const handleSortPress = (key: string, direction?: SortDirection) =>
+    changeView(applySort({ sortKey, sortDirection }, key, direction));
+
+  const handleFilterChange = ({ value }: InputChanged<string>) => changeView({ filter: value });
 
   // the first answer, or waiting to ask: TanStack pauses a query while the browser
   // says it is offline. Asking again keeps the rows, and their grab buttons
@@ -164,8 +165,8 @@ function NetworkResults({ term }: NetworkResultsProps) {
       ) : (
         <Table
           columns={releaseColumns}
-          sortKey={sort.sortKey}
-          sortDirection={sort.sortDirection}
+          sortKey={sortKey}
+          sortDirection={sortDirection}
           onSortPress={handleSortPress}
         >
           <TableBody>

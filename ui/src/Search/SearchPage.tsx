@@ -4,7 +4,7 @@
 // term, and the networks when asked, are in the URL (?term=…&mode=networks); a
 // saved search adds its size (&size=, bytes), until the term is typed again.
 import React, { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { query } from 'Api/client';
 import { useAskNetworks, useIsAskingNetworks, useSavedSearches } from 'Api/hooks';
 import TextInput from 'Components/Form/TextInput';
@@ -23,6 +23,7 @@ import { align, icons } from 'Helpers/Props';
 import { InputChanged } from 'typings/inputs';
 import formatBytes from 'Utilities/Number/formatBytes';
 import KnownPackets, { FILTERS } from './KnownPackets';
+import { useLastSearchActions } from './lastSearch';
 import NetworkResults from './NetworkResults';
 import SearchFilterModal from './SearchFilterModal';
 import { TYPES, typeLabel } from './SearchStates';
@@ -43,6 +44,8 @@ function SearchPage() {
   // the effect below again with the term from before Back
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const { search } = useLocation();
+  const { remember, forget } = useLastSearchActions();
   const term = (searchParams.get('term') ?? '').trim();
   const size = sizeOf(searchParams.get('size'));
   const isNetworksMode = searchParams.get('mode') === 'networks';
@@ -70,6 +73,13 @@ function SearchPage() {
   );
   const selectedCustomFilter = customFilters.find((filter) => filter.term === term && filter.size === size);
 
+  // for the menu's link; an empty page opened by Back or the logo forgets nothing
+  useEffect(() => {
+    if (term) {
+      remember(term, search);
+    }
+  }, [remember, search, term]);
+
   // Back, Forward or the sidebar's link changed the URL: the box follows it
   useEffect(() => {
     if (term !== urlTerm.current) {
@@ -87,14 +97,22 @@ function SearchPage() {
     }
   }, [debouncedTerm, navigate, typed]);
 
-  const handleSearchInputChange = useCallback(({ value }: InputChanged<string>) => {
-    setText(value);
-  }, []);
+  const handleSearchInputChange = useCallback(
+    ({ value }: InputChanged<string>) => {
+      setText(value);
+
+      if (!value.trim()) {
+        forget();
+      }
+    },
+    [forget]
+  );
 
   const handleClearPress = useCallback(() => {
     setText('');
+    forget();
     searchInputRef.current?.focus();
-  }, []);
+  }, [forget]);
 
   // a saved search: its term in the box, and a history entry, as asking the networks
   const handleSavedSearchSelect = useCallback(

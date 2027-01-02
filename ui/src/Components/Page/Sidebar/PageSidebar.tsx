@@ -10,6 +10,7 @@
 // modified for XDCCGetarr on 2026-12-20: System › Stats; System › Backup.
 // modified for XDCCGetarr on 2026-12-20: the instance name in the overlay's header.
 // modified for XDCCGetarr on 2026-12-21: System › Tasks.
+// modified for XDCCGetarr on 2027-01-02: Search opens the last search.
 import classNames from 'classnames';
 import React, {
   Fragment,
@@ -19,6 +20,7 @@ import React, {
   useRef,
 } from 'react';
 import { useLocation } from 'react-router-dom';
+import { useReleases } from 'Api/hooks';
 import HealthStatus from 'System/Status/HealthStatus';
 import { IconName } from 'Components/Icon';
 import IconButton from 'Components/Link/IconButton';
@@ -26,6 +28,7 @@ import Link from 'Components/Link/Link';
 import Logo from 'Components/Page/Logo';
 import Scroller from 'Components/Scroller/Scroller';
 import { icons } from 'Helpers/Props';
+import { useLastSearch } from 'Search/lastSearch';
 import dimensions from 'Styles/Variables/dimensions';
 import translate from 'Utilities/String/translate';
 import PageSidebarItem from './PageSidebarItem';
@@ -124,6 +127,9 @@ function PageSidebar({
 }: PageSidebarProps) {
   const { pathname } = useLocation();
   const activeParent = activeParentOf(pathname);
+  const lastSearch = useLastSearch();
+  // never asks: the networks' answer stays in the cache for as long as it is used here
+  useReleases(lastSearch?.term ?? '');
   const sidebarRef = useRef<HTMLElement>(null);
 
   const handleWindowClick = useCallback(
@@ -246,7 +252,7 @@ function PageSidebar({
                     key={item.to}
                     iconName={item.iconName}
                     title={item.title}
-                    to={item.to}
+                    to={item.to === '/' ? `/${lastSearch?.search ?? ''}` : item.to}
                     isActive={pathname === item.to && !hasActiveChild}
                     isActiveParent={isActiveParent}
                     isParentItem={!!item.children}
