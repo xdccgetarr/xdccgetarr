@@ -2,6 +2,14 @@
 
 What changed for users. How to upgrade is in [docs/upgrading.md](docs/upgrading.md).
 
+## 4.2.0
+
+**New**
+- The results on the Search page can be filtered by type: movies, TV, music, audiobooks, ebooks, other.
+
+**Changed**
+- The example `docker-compose.yml` runs XG as `1000:1000`: keep your own `user` line, or give your folders to `1000:1000`.
+
 ## 4.1.3
 
 **Changed**
