@@ -140,6 +140,9 @@ function DownloadsSettingsPage() {
   const detected = config?.passiveDccDetectedAddress;
   const detectedHelp = detected ? `. Detected: ${detected}` : config?.passiveDccAddress ? '' : '. Not detected yet';
 
+  // with a file XG reads only that, also when it has no ports
+  const portsFile = config?.passiveDccPortsFile?.trim();
+
   return (
     <SettingsPage
       title="Downloads Settings"
@@ -223,7 +226,11 @@ function DownloadsSettingsPage() {
                 <Setting
                   name="passiveDccPorts"
                   label="Ports"
-                  help="Forwarded to XG, e.g. 50000-50004, or 50000:61234 to announce another outside port; empty for no passive DCC"
+                  help={
+                    portsFile
+                      ? `Not used: the ports come from ${portsFile}`
+                      : 'Forwarded to XG, e.g. 50000-50004, or 50000:61234 to announce another outside port; empty for no passive DCC'
+                  }
                   error={errors.passiveDccPorts}
                   environment={env('passiveDccPorts')}
                 >

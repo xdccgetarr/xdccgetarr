@@ -200,6 +200,13 @@ describe('Settings › Downloads', () => {
     expect(screen.getByRole('dialog')).toBeTruthy();
   });
 
+  it('says that the ports come from the file', async () => {
+    mockApi({ passiveDccPortsFile: '/gluetun/forwarded_port' });
+    renderAt('/settings/downloads');
+    expect(await screen.findByText('Not used: the ports come from /gluetun/forwarded_port')).toBeTruthy();
+    expect(screen.queryByText(/empty for no passive DCC/)).toBeNull();
+  });
+
   it('shows what the environment sets read-only', async () => {
     mockApi({
       fromEnvironment: ['categoryFolders', 'allCategoryFolders', 'passiveDccPorts'],
