@@ -60,19 +60,19 @@
     order: 2;
   }
 
-  .right:has(> :last-child input[type=checkbox]) {
+  /* One checkbox, alone or in the div of a Setting, goes beside its label; a list of them goes below it. */
+  .right:has(> :last-child > label > input[type=checkbox], > :last-child > div > label > input[type=checkbox]) {
     grid-template-columns: minmax(0, 1fr) auto;
 
     align-items: center;
-  }
 
-  .right:has(> :last-child input[type=checkbox]) > :last-child {
-    grid-column: 2;
-    grid-row: 1;
-  }
+    > :last-child {
+      grid-column: 2;
+      grid-row: 1;
+    }
 
-  .right:has(> :last-child input[type=checkbox])
     > :not(:first-child):not(:last-child) {
-    grid-column: 1 / -1;
+      grid-column: 1 / -1;
+    }
   }
 }
