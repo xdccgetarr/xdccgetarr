@@ -9,6 +9,7 @@ use tokio::time::Instant;
 use uuid::Uuid;
 
 use super::client::{Client, due};
+use crate::arr_jobs::is_one_file;
 use crate::downloads::offer::{self, Offer};
 use crate::downloads::passive::Token;
 use crate::downloads::{
@@ -283,6 +284,12 @@ impl Client {
                     } else {
                         record = record.filter(|was| goes_on || !model.job_lost(packet, was));
                     }
+                    // from another bot, or complete: nothing failed
+                    record = record.filter(|was| {
+                        let was = (was.name.as_deref().unwrap_or_default(), was.size);
+                        let mut coming = model.files.iter().filter(|file| file.common.connected);
+                        goes_on || !coming.any(|file| is_one_file((file.common.name(), file.size), was))
+                    });
                     self.events.push(Event::Disabled(packet, record));
                     // a transfer goes on: some bots would end it with the place in the queue
                     let at = model.find_bot(self.id(place));
@@ -1167,6 +1174,24 @@ mod tests {
         };
         assert_eq!(record.name.as_deref(), Some("Old.Name.mkv"));
         assert!(!record.completed);
+    }
+
+    #[test]
+    fn a_packet_that_gets_another_name_while_another_bot_sends_its_file() {
+        for (name, connected, failed) in [
+            ("Old_Name_S01.mkv", true, false),
+            ("Old_Name_S01.mkv", false, true),
+            ("Old_Name_S02.mkv", true, true),
+        ] {
+            let (mut client, mut model) = with_bot(&[("Old.Name.S01.mkv", 1 << 20, true)]);
+            part(&mut model, name, (1 << 20) + 1000, 1000);
+            (model.files[0].common.connected, model.files[0].packet) = (connected, Some(Uuid::new_v4()));
+            client.line(&mut model, ":bot!b@lab PRIVMSG #one :#1   5x [ 1M] New.Name.S01.mkv");
+            let [Event::Disabled(_, record)] = &client.events[..] else {
+                panic!("{:?}", client.events)
+            };
+            assert_eq!(record.is_some(), failed, "{name} {connected}");
+        }
     }
 
     const OFFER: &str = "\x01DCC SEND a.mkv 1203194610 45000 975304559\x01";
