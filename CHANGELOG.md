@@ -10,6 +10,7 @@ What changed for users. How to upgrade is in [docs/upgrading.md](docs/upgrading.
 **Fixed**
 - An old search result no longer downloads another file that the bot offers under the same number by now.
 - On a phone, the label Notification Triggers of a connection is no longer drawn over its checkboxes.
+- A file that two bots have no longer comes twice when the first bot sends it under another name.
 
 ## 4.3.0
 

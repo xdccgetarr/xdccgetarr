@@ -752,6 +752,29 @@ async fn one_file_comes_from_one_bot() {
     assert_eq!(test.ready(), HashMap::from([("a.mkv".into(), data)]));
 }
 
+/// The bots announce the same file, and the first sends it under another name.
+#[tokio::test]
+async fn a_file_under_another_name_is_not_asked_of_the_next_bot() {
+    let test = Test::new();
+    let data = content(1000);
+    let name = "Some.Show.S01E01.mkv";
+    let (one, two) = (test.packet(name, 1000), test.packet("Some_Show_S01E01.mkv", 1010));
+    let others = [
+        test.packet(name, 2000),
+        test.packet("Some.Show.S01E02.mkv", 1000),
+        test.packet(name, 1000),
+    ];
+    // what this bot offered has another size
+    test.app.model.lock().unwrap().bot_mut((0, 0, 4)).packets[0].real_size = 999;
+    test.start(one, "sent-as-this.mkv", 1000, bot(data.clone(), false).await, 0);
+    test.all_done().await;
+    assert_eq!(test.ready(), HashMap::from([("sent-as-this.mkv".into(), data)]));
+    assert!(!test.is_wanted(one) && !test.is_wanted(two));
+    assert!(others.into_iter().all(|other| test.is_wanted(other)));
+    let records = test.records();
+    assert!(records.len() == 1 && records[0].completed);
+}
+
 #[tokio::test]
 async fn the_speed_limit() {
     let test = Test::with(0, 1_000_000);

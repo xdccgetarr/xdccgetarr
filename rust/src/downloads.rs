@@ -293,7 +293,7 @@ pub fn start(app: &Arc<App>) {
         let files = complete
             .iter()
             .filter_map(|file| Some(&model.files[model.file(*file)?]));
-        let files = files.filter(|file| wanted_copies(&model, file).is_empty());
+        let files = files.filter(|file| wanted_copies(&model, |packet| is_file(packet, file)).is_empty());
         files.map(|file| (file.common.name().into(), file.size)).collect()
     };
     if let Some(store) = app.store.lock().unwrap().as_ref() {
@@ -869,7 +869,13 @@ fn finish(app: &Arc<App>, file: Uuid, sender: Option<(BotId, Uuid)>, given_up: O
     let Some(f) = model.file(file) else { return };
     // one that is found at the start may have its history already
     let is_new = sender.is_some();
-    let mut wanted = wanted_copies(&model, &model.files[f]);
+    // other bots may have announced it as its sender did, which sent it under another name
+    let sent = sender.filter(|_| given_up.is_none());
+    let sent = sent.and_then(|(bot, packet)| Some(model.packet(bot, packet)?.1.common.name()));
+    let mut wanted = wanted_copies(&model, |packet| {
+        let file = &model.files[f];
+        is_file(packet, file) || sent.is_some_and(|name| is_announced(packet, name, file.size))
+    });
     if let Some((bot, packet)) = sender {
         // whatever name it has now, unless it is wanted anew as another file
         wanted.retain(|(_, other)| *other != packet);
@@ -1092,15 +1098,15 @@ async fn move_file(app: Arc<App>, file: Uuid, (mut record, told): (Download, con
     app.save().await;
 }
 
-/// The packets that XG still wants and that are this file, of any bot.
-fn wanted_copies(model: &Model, file: &File) -> Vec<(BotId, Uuid)> {
+/// The packets that XG still wants and that are one file, of any bot.
+fn wanted_copies(model: &Model, is_file: impl Fn(&Packet) -> bool) -> Vec<(BotId, Uuid)> {
     let mut wanted = Vec::new();
     for server in &model.servers {
         for channel in &server.channels {
             for bot in &channel.bots {
                 let packets = bot.packets.iter().filter(|packet| packet.common.enabled);
                 // one that is being sent is another file with a similar name
-                let copies = packets.filter(|packet| !packet.common.connected && is_file(packet, file));
+                let copies = packets.filter(|packet| !packet.common.connected && is_file(packet));
                 let id = (server.common.guid, channel.common.guid, bot.common.guid);
                 wanted.extend(copies.map(|packet| (id, packet.common.guid)));
             }
@@ -1134,6 +1140,12 @@ fn is_file(packet: &Packet, file: &File) -> bool {
         && offer::shrunk(name).len() >= MIN_SHRUNK
         && is_same_name(name, file.common.name())
         && packet.size.abs_diff(file.size) <= file.size as u64 / 20
+}
+
+/// Whether a packet was announced with this name, for a file of this size. Not one that was offered with another.
+fn is_announced(packet: &Packet, name: &str, size: i64) -> bool {
+    (packet.real_size == 0 || packet.real_size == size)
+        && arr_jobs::is_one_file((name, size), (packet.common.name(), packet.size))
 }
 
 /// None when the part is missing.
